@@ -37,6 +37,8 @@ export function chooseVoice(chosen: VoiceName) {
 }
 
 let audio: AudioContext | null = null;
+let meter: AnalyserNode | null = null;
+const samples = new Uint8Array(256);
 
 /** Browsers only allow sound that follows a click or key press, so this is called from one. */
 export function allowSound() {
@@ -68,7 +70,12 @@ export async function sayNaturally(text: string, onEnd: (left: string) => void):
       next?.catch(() => {});
       const source = player.createBufferSource();
       source.buffer = buffer;
-      source.connect(player.destination);
+      if (!meter) {
+        meter = player.createAnalyser();
+        meter.fftSize = samples.length;
+        meter.connect(player.destination);
+      }
+      source.connect(meter);
       mine.source = source;
       await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(); });
       if (mine.stopped) return;
@@ -81,6 +88,15 @@ export async function sayNaturally(text: string, onEnd: (left: string) => void):
   }
   current = null;
   onEnd(pieces.slice(said).join(' '));
+}
+
+/** How loud the natural voice is at this moment, from 0 to 1, or null when it isn't the one talking. */
+export function voiceLevel(): number | null {
+  if (!meter || !current?.source) return null;
+  meter.getByteTimeDomainData(samples);
+  let sum = 0;
+  for (const s of samples) sum += ((s - 128) / 128) ** 2;
+  return Math.min(1, Math.sqrt(sum / samples.length) * 5);
 }
 
 /** Stops at once, without calling `onEnd`. */

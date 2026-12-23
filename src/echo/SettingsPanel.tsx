@@ -1,15 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { chooseVoice, useVoice, VOICES, type VoiceName } from '../lib/natural';
 import { supabase } from '../lib/store';
 import { speak } from '../lib/voice';
 import { findPlaces, setPlace, useSky, type Place } from '../lib/weather';
 import { device, on, onEcho, type Speaker } from './device';
 import { ClockFace } from './faces';
-import { change, COLOURS, EXTRAS, FACES, useSettings } from './settings';
+import { change, colourAt, COLOURS, EXTRAS, FACES, useSettings } from './settings';
 import { link, redirect, unlink, useSpotify } from './spotify';
 import type { Assistant } from './useAssistant';
 
-const TABS = [['clock', 'Clock'], ['sound', 'Sound'], ['bluetooth', 'Bluetooth'], ['spotify', 'Spotify'], ['general', 'General']] as const;
+const TABS = [['clock', 'Clock'], ['colour', 'Colour'], ['sound', 'Sound'], ['bluetooth', 'Bluetooth'], ['spotify', 'Spotify'], ['general', 'General']] as const;
 type Tab = (typeof TABS)[number][0];
 
 const Row = ({ label, note, children }: { label: string; note?: string; children: ReactNode }) => <div className="row"><p><b>{label}</b>{note && <span>{note}</span>}</p><div>{children}</div></div>;
@@ -20,16 +20,23 @@ function Clock() {
   return (
     <>
       <ul className="faces">{FACES.map(([face, name]) => (
-        <li key={face}><button type="button" aria-pressed={s.face === face} onClick={() => change({ face })}><span className="mini"><span><ClockFace face={face} /></span></span>{name}</button></li>
+        <li key={face}><button type="button" aria-pressed={s.face === face} onClick={() => change({ face })}><span className="mini lit"><span><ClockFace face={face} /></span></span>{name}</button></li>
       ))}</ul>
-      <Row label="Colour"><ul className="colours">{COLOURS.map(([c, name]) => <li key={c}><button type="button" data-colour={c} aria-label={name} aria-pressed={s.colour === c} onClick={() => change({ colour: c })} /></li>)}</ul></Row>
-      <Row label="Show with the time" note="Not used by Time, which is only the time"><ul className="chips">{EXTRAS.map(([e, name]) => (
+      <Row label="Show with the time" note="Time and Weather keep to their own"><ul className="chips">{EXTRAS.map(([e, name]) => (
         <li key={e}><button type="button" aria-pressed={s.extras.includes(e)} onClick={() => change({ extras: s.extras.includes(e) ? s.extras.filter((x) => x !== e) : [...s.extras, e] })}>{name}</button></li>
       ))}</ul></Row>
       <Row label="24-hour clock"><Switch on={s.hours24} label="24-hour clock" set={(hours24) => change({ hours24 })} /></Row>
       <Row label="Dim while you’re asleep" note="Uses the sleep times in Life Planner"><Switch on={s.dimAtNight} label="Dim while you’re asleep" set={(dimAtNight) => change({ dimAtNight })} /></Row>
     </>
   );
+}
+
+function Colours() {
+  const { colour } = useSettings();
+  const tile = (value: typeof colour, name: string, looks: string) => (
+    <li key={value}><button type="button" data-colour={looks} className="lit" aria-pressed={colour === value} onClick={() => change({ colour: value })}><b>{name}</b><i /><i /><i /></button></li>
+  );
+  return <ul className="colours">{tile('auto', 'Through the day', colourAt(new Date().getHours()))}{COLOURS.map(([c, name]) => tile(c, name, c))}</ul>;
 }
 
 function Sound({ assistant }: { assistant: Assistant }) {
@@ -121,9 +128,9 @@ export function SettingsPanel({ assistant, account }: { assistant: Assistant; ac
   const [tab, setTab] = useState<Tab>('clock');
   return (
     <section className="view settings">
-      <nav>{TABS.map(([t, name]) => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{name}</button>)}</nav>
+      <nav style={{ '--at': TABS.findIndex(([t]) => t === tab) } as CSSProperties}>{TABS.map(([t, name]) => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{name}</button>)}</nav>
       <div className="pane" key={tab}>
-        {tab === 'clock' ? <Clock /> : tab === 'sound' ? <Sound assistant={assistant} /> : tab === 'bluetooth' ? <Bluetooth /> : tab === 'spotify' ? <Spotify /> : <General account={account} />}
+        {tab === 'clock' ? <Clock /> : tab === 'colour' ? <Colours /> : tab === 'sound' ? <Sound assistant={assistant} /> : tab === 'bluetooth' ? <Bluetooth /> : tab === 'spotify' ? <Spotify /> : <General account={account} />}
       </div>
     </section>
   );

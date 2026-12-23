@@ -6,6 +6,7 @@ import { countdown, lengthInWords, nextRings, removeAlarm, removeTimer, useClock
 import { shortTime, SkyIcon, timeOf, useHours, useNow } from './faces';
 import { SettingsPanel } from './SettingsPanel';
 import { device, onEcho } from './device';
+import { Digits } from './motion';
 import { useSettings } from './settings';
 import { SITES, toUrl, useRecent } from './sites';
 import { control, refresh, useSpotify } from './spotify';
@@ -103,11 +104,17 @@ function Weather() {
   if (!hours[0]) return <section className="view"><h1>Weather</h1><p className="empty">{place ? 'The weather couldn’t be loaded. It tries again every few minutes.' : 'Choose where you are in settings, and the weather appears here.'}</p></section>;
   const low = Math.min(...hours.map((h) => h.temperature));
   const spread = Math.max(1, Math.max(...hours.map((h) => h.temperature)) - low);
+  const later = hours.slice(1);
+  const rise = (t: number) => (t - low) / spread;
+  // Each hour sits in the middle of its column, joined by curves that are level where they meet.
+  const spots = later.map((h, i) => [(i + 0.5) * (800 / later.length), 88 - rise(h.temperature) * 76] as const);
+  const curve = spots.map(([x, y], i) => { const [px, py] = spots[i - 1] ?? [x, y]; return i ? `C${(px + x) / 2} ${py} ${(px + x) / 2} ${y} ${x} ${y}` : `M${x} ${y}`; }).join('');
   return (
     <section className="view weather">
       <div className="outlook"><SkyIcon word={hours[0].word} night={hours[0].night} /><strong>{hours[0].temperature}°</strong><p><b>{weatherWords(sky, today, minutes)?.split(', ')[1]}</b>{place?.name.split(',')[0]}</p></div>
-      <ol className="climb">{hours.slice(1).map((h) => (
-        <li key={h.minute}><b style={{ transform: `translateY(${-((h.temperature - low) / spread) * 3}rem)` }}>{h.temperature}°</b><SkyIcon word={h.word} night={h.night} /><span>{shortTime(h.minute, hours24)}</span></li>
+      <svg className="curve" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true"><path className="line" d={curve} /></svg>
+      <ol className="climb">{later.map((h) => (
+        <li key={h.minute}><b style={{ transform: `translateY(${-rise(h.temperature) * 4}rem)` }}>{h.temperature}°</b><SkyIcon word={h.word} night={h.night} /><span>{shortTime(h.minute, hours24)}</span></li>
       ))}</ol>
     </section>
   );
@@ -123,7 +130,7 @@ function Timers() {
       {!timers.length && !alarms.length && <><h1>Timers and alarms</h1><p className="empty">None set. Try “Hey Clawd, set a timer for ten minutes”.</p></>}
       {timers.length > 0 && <ul className={`running n${Math.min(3, timers.length)}`}>{timers.slice(0, 3).map((t) => (
         <li key={t.id}>
-          <strong>{countdown(t.ends, now)}</strong>
+          <strong><Digits>{countdown(t.ends, now)}</Digits></strong>
           <span className="drain"><i style={{ transform: `scaleX(${Math.max(0, (t.ends - now) / (t.seconds * 1000))})` }} /></span>
           <p>{t.label || `${lengthInWords(t.seconds)} timer`}</p>
           <button type="button" onClick={() => removeTimer(t.id)}>Cancel</button>
@@ -179,7 +186,7 @@ function Music() {
   const at = Math.min(now.length, now.progress + (now.playing ? tick - now.seen : 0));
   return (
     <section className="view music">
-      {now.art && <img src={now.art} alt="" />}
+      {now.art && <><span className="wash" key={now.art} aria-hidden="true"><img src={now.art} alt="" /></span><img key={now.title} src={now.art} alt="" /></>}
       <div>
         <h1>{now.title}</h1>
         <p>{now.artist}</p>

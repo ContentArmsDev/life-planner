@@ -34,6 +34,8 @@ export function useAssistant(db: SupabaseClient | null) {
   const [reply, setReply] = useState('');
   const [visual, setVisual] = useState<Visual | null>(null);
   const [approval, setApproval] = useState<{ labels: string[]; answer(yes: boolean): void } | null>(null);
+  /** How the last answer went, for the Clawd clock face. */
+  const [outcome, setOutcome] = useState<'made' | 'failed' | null>(null);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState({ level: 50, shown: 0 });
   const [browser, setBrowser] = useState(false);
@@ -165,7 +167,7 @@ export function useAssistant(db: SupabaseClient | null) {
       plan: { profile: () => latest.current.profile ?? profile, today, minutes, data, save, remove }, history, text,
       ask: (m, tools) => askGroq(db, m, tools),
       approve: (labels) => approve(labels, mine),
-      onChange: () => {},
+      onChange: () => { if (mine === turn.current) setOutcome('made'); },
       extras: echoExtras({
         db, today, weather: weatherWords(now.current.sky, today, minutes), browserOpen: browserOpen.current,
         show: (v) => { if (mine === turn.current) show(v); }, volume: setLoudness,
@@ -183,6 +185,7 @@ export function useAssistant(db: SupabaseClient | null) {
     clearTimeout(home.current);
     setReply('');
     setHeard('');
+    setOutcome(null);
     try {
       let text = first ?? (await hear(mine, straightAway));
       while (text && mine === turn.current) {
@@ -199,6 +202,7 @@ export function useAssistant(db: SupabaseClient | null) {
       }
     } catch (e) {
       if (mine !== turn.current) return;
+      setOutcome('failed');
       const known = e instanceof AgentError || e instanceof SpotifyError;
       if (!known) console.error(e);
       const blocked = e instanceof DOMException && e.name === 'NotAllowedError';
@@ -239,7 +243,7 @@ export function useAssistant(db: SupabaseClient | null) {
   }, []);
 
   return {
-    phase, heard, reply, visual, approval, muted, volume, browser, level, show, goHome,
+    phase, heard, reply, outcome, visual, approval, muted, volume, browser, level, show, goHome,
     ask: (text: string) => void converse(text, false),
     /** The same as saying the wake words. */
     talk: () => void converse(null, false),

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clean, digits, quick, seconds, yesOrNo } from '../src/echo/quick';
 import { toUrl } from '../src/echo/sites';
 import { timeInWords } from '../src/echo/words';
+import { LETTERS, litLetters } from '../src/echo/shapes';
 import { countdown, lengthInWords, nextAlarm, nextRings, onceAt } from '../src/echo/clockwork';
 
 const plain = { ringing: false, browser: false };
@@ -115,5 +116,22 @@ describe('the agent function', () => {
     expect((await post({ search: 'x'.repeat(600) })).status).toBe(400);
     expect((await post({ messages: ['x'.repeat(70_000)], tools: [] })).status).toBe(413);
     expect(bodies.length).toBe(sent);
+  });
+});
+
+describe('the square of letters', () => {
+  const read = (h: number, m: number) => {
+    const all = LETTERS.join('');
+    let out = '';
+    [...litLetters(h, m)].forEach((at, i, lit) => { out += (i && lit[i - 1] !== at - 1 ? ' ' : '') + all[at]; });
+    return out;
+  };
+  it('has rows of the same length', () => expect(new Set(LETTERS.map((l) => l.length))).toEqual(new Set([11])));
+  it.each([
+    [0, 0, 'IT IS OCLOCK TWELVE'], [14, 37, 'IT IS TWENTYFIVE TO THREE'], [9, 15, 'IT IS A QUARTER PAST NINE'], [23, 58, 'IT IS FIVE TO TWELVE'], [6, 30, 'IT IS HALF PAST SIX'], [12, 10, 'IT IS TEN PAST TWELVE'],
+  ])('spells %i:%i', (h, m, words) => expect(read(h, m)).toBe(words));
+  it('knows every hour', () => {
+    const names = ['TWELVE', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN'];
+    names.forEach((n, h) => expect(read(h, 20)).toBe(`IT IS TWENTY PAST ${n}`));
   });
 });

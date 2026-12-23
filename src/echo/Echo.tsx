@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { PlannerProvider, usePlanner } from '../lib/planner';
 import { awakeWindow } from '../lib/schedule';
@@ -6,10 +6,14 @@ import { cloudStore, localStore, supabase } from '../lib/store';
 import { refreshSky } from '../lib/weather';
 import { snooze, stopRinging, useClockwork } from './clockwork';
 import { device, onEcho } from './device';
-import { ClockFace } from './faces';
-import { useSettings } from './settings';
+import { ClockFace, useNow } from './faces';
+import { Clawd } from '../ui/Clawd';
+import { Glow } from './Glow';
+import { Menu } from './Menu';
+import { Spoken, useLeaving } from './motion';
+import { colourAt, useSettings } from './settings';
 import { finishLinking } from './spotify';
-import { useAssistant, type Phase } from './useAssistant';
+import { useAssistant } from './useAssistant';
 import { View } from './visuals';
 
 function SignIn() {
@@ -26,6 +30,7 @@ function SignIn() {
   };
   return (
     <form className="sign-in" onSubmit={submit}>
+      <div className="friend"><Clawd mood="login" /></div>
       <h1>Sign in to Life Planner</h1>
       <label>Email<input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
@@ -37,6 +42,9 @@ function SignIn() {
 
 export function Echo() {
   const { colour } = useSettings();
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => { const t = setInterval(() => setHour(new Date().getHours()), 30_000); return () => clearInterval(t); }, []);
+  const looks = colour === 'auto' ? colourAt(hour) : colour;
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
   useEffect(() => {
     if (!supabase) return;
@@ -47,7 +55,8 @@ export function Echo() {
   const userId = session?.user.id;
   const store = useMemo(() => (supabase && userId ? cloudStore(supabase) : localStore), [userId]);
   return (
-    <div className="screen" data-colour={colour}>
+    <div className="screen" data-colour={looks}>
+      <Room key={looks} />
       {session === undefined ? null : supabase && !userId ? <SignIn /> : (
         <PlannerProvider key={userId ?? 'local'} store={store} userId={userId ?? 'local'} loading={<ClockAlone />}>
           <Display account={session?.user.email ?? null} />
@@ -57,31 +66,18 @@ export function Echo() {
   );
 }
 
+/** The light in the room. Its source crosses the screen as the day goes by, and nothing is redrawn in between. */
+function Room() {
+  const now = useNow(60_000);
+  const day = (now.getHours() * 60 + now.getMinutes()) / 1440;
+  return <div className="room lit" style={{ '--x': `${Math.round(5 + day * 90)}%`, '--y': `${Math.round(Math.abs(day - 0.5) * 90 - 10)}%` } as CSSProperties} aria-hidden="true" />;
+}
+
 /** Before the plan has loaded, or while there's no internet, it is still a clock. */
 function ClockAlone() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   return <div className="face plain"><time className="huge">{now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time></div>;
-}
-
-/** Light that rises from the bottom edge while Clawd listens, and moves with your voice. */
-function Glow({ phase, level }: { phase: Phase; level: { current: number } }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (phase !== 'listening') return;
-    let frame = 0;
-    let shown = 0;
-    const draw = () => {
-      // Quick to rise and slow to fall, like a flame.
-      const to = level.current;
-      shown += (to - shown) * (to > shown ? 0.4 : 0.08);
-      box.current?.style.setProperty('--loud', shown.toFixed(3));
-      frame = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => { cancelAnimationFrame(frame); box.current?.style.setProperty('--loud', '0'); };
-  }, [phase, level]);
-  return <div className={`glow ${phase}`} ref={box} aria-hidden="true"><i /><i /><i /></div>;
 }
 
 function Ringing() {
@@ -96,13 +92,11 @@ function Ringing() {
   );
 }
 
-const TRY = ['What have I got on today?', 'Set a timer for 10 minutes', 'Show me a picture of a giraffe', 'What’s the weather like?', 'What can you see?'];
-
 function Display({ account }: { account: string | null }) {
   const { minutes, today, profile } = usePlanner();
   const { face, dimAtNight } = useSettings();
   const assistant = useAssistant(supabase);
-  const { phase, heard, reply, visual, approval, muted, volume, browser, level } = assistant;
+  const { phase, heard, reply, outcome, visual, approval, muted, volume, browser, level } = assistant;
   useEffect(() => { void refreshSky(); }, [minutes]);
 
   const awake = awakeWindow(profile, today);
@@ -120,47 +114,33 @@ function Display({ account }: { account: string | null }) {
   }, [volume]);
 
   const [menu, setMenu] = useState(false);
-  const [typing, setTyping] = useState('');
-  const pick = (what: () => void) => () => { setMenu(false); what(); };
   const words = phase === 'listening' ? (heard ? '' : 'Listening') : phase === 'thinking' ? heard : reply || heard;
   const quietView = visual?.kind === 'settings';
+  const stage = useLeaving(visual, 220);
+  const tiles = useLeaving(menu || null, 200);
+  const alone = words && !quietView && !visual && !approval && phase !== 'listening';
+  // On its own clock face, Clawd stays while you talk and the words go above it.
+  const beside = face === 'clawd' && alone && words.length <= 320;
+  const mood = phase === 'listening' ? 'voice-input' : phase === 'thinking' ? 'thinking' : words ? (outcome === 'failed' ? 'offline' : outcome === 'made' ? 'done' : reply.endsWith('?') ? 'ask' : 'idle-look') : null;
 
   // With the browser open the page behind stays put, and only the glow and the words are seen over it.
   return (
-    <div className={`display${dim ? ' dim' : ''}${browser ? ' over-browser' : ''}${words && !quietView ? ' talking' : ''}${visual?.kind === 'pictures' || visual?.kind === 'camera' ? ' on-picture' : ''}`}>
-      <button type="button" className="face-button" aria-label="Open the menu" onClick={() => (visual || reply ? assistant.goHome() : setMenu(true))} tabIndex={visual ? -1 : 0}>
-        <ClockFace face={face} />
-      </button>
-      {visual && <div className="stage"><View visual={visual} assistant={assistant} account={account} /><button type="button" className="close" data-own aria-label="Back to the clock" onClick={assistant.goHome}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
-      {words && !quietView && phase !== 'listening' && <div className={`shade${visual || approval ? '' : ' alone'}`} />}
+    <div className={`display${dim ? ' dim' : ''}${browser ? ' over-browser' : ''}${words && !quietView ? ' talking' : ''}${visual || menu || approval || (alone && !beside) ? ' away' : beside ? ' beside' : ''}${approval ? ' asking' : ''}${phase === 'listening' ? ' hearing' : ''}${visual?.kind === 'pictures' || visual?.kind === 'camera' ? ' on-picture' : ''}`}>
+      {/* The clock lies over its button and lets taps through, so that Clawd can be tapped by itself. */}
+      <button type="button" className="face-button" aria-label={visual || words ? 'Back to the clock' : 'Open the menu'} onClick={() => (visual || reply ? assistant.goHome() : setMenu(true))} tabIndex={visual ? -1 : 0} />
+      <div className={`clock on-${face}`}><ClockFace face={face} live mood={mood} /></div>
+      {stage.shown && <div className={`stage${stage.leaving ? ' leaving' : ''}`} key={stage.shown.kind}><View visual={stage.shown} assistant={assistant} account={account} /><button type="button" className="close" data-own aria-label="Back to the clock" onClick={assistant.goHome}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
       <Glow phase={phase} level={level} />
-      {words && !quietView && <p className={`words${phase === 'thinking' ? ' yours' : ''}${visual || approval ? '' : ' alone'}${words.length > 160 ? ' long' : ''}`} role="status">{words}</p>}
+      {words && !quietView && <p className={`words${phase === 'thinking' ? ' yours' : ''}${visual || approval ? '' : ' alone'}${words.length > 160 ? ' long' : ''}`} role="status" key={words}><span><Spoken>{words}</Spoken></span></p>}
       {approval && (
         <div className="approval" role="dialog" aria-label="Shall I make these changes?">
           <ul>{approval.labels.map((l) => <li key={l}>{l}</li>)}</ul>
           <div className="buttons"><button type="button" className="main" onClick={() => approval.answer(true)}>Yes, do it</button><button type="button" onClick={() => approval.answer(false)}>No</button></div>
         </div>
       )}
-      {menu && (
-        <div className="menu" onClick={(e) => { if (e.target === e.currentTarget) setMenu(false); }}>
-          <div className="buttons">
-            <button type="button" className="main" onClick={pick(assistant.talk)}>Talk</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'day', date: today }))}>Today</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'tasks' }))}>To do</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'timers' }))}>Alarms</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'music' }))}>Music</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'web' }))}>Browser</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'weather' }))}>Weather</button>
-            <button type="button" onClick={pick(() => assistant.show({ kind: 'settings' }))}>Settings</button>
-          </div>
-          <form className="type" onSubmit={(e) => { e.preventDefault(); if (typing.trim()) { setMenu(false); assistant.ask(typing.trim()); setTyping(''); } }}>
-            <input value={typing} onChange={(e) => setTyping(e.target.value)} placeholder="Type instead of talking" aria-label="Type instead of talking" /><button type="submit">Ask</button>
-          </form>
-          <p>Or say “Hey Clawd”, then something like “{TRY[Math.floor(minutes / 5) % TRY.length]}”</p>
-        </div>
-      )}
+      {tiles.shown && <Menu assistant={assistant} leaving={tiles.leaving} close={() => setMenu(false)} />}
       {muted && <p className="muted" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M4 3l16 18" /></svg>Microphones are off</p>}
-      {loud && <div className="loudness" role="status" aria-label={`Volume ${volume.level}`}><i style={{ transform: `scaleY(${volume.level / 100})` }} /></div>}
+      {loud && <div className="loudness" role="status" aria-label={`Volume ${volume.level}`}><span><i style={{ transform: `scaleY(${volume.level / 100})` }} /></span><b>{volume.level}</b></div>}
       <Ringing />
     </div>
   );

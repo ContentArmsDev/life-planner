@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useClawdMood } from '../lib/clawd';
 import { usePlanner } from '../lib/planner';
 import { allDayOn, awakeWindow, blocksFor, DAY, formatMinutes, type Block } from '../lib/schedule';
 import { useSky, weatherAt, weatherWords } from '../lib/weather';
-import { Clawd } from '../ui/Clawd';
+import { Clawd, type Mood } from '../ui/Clawd';
 import { nextAlarm, useClockwork } from './clockwork';
-import { useSettings, type Extra } from './settings';
+import { Chalk, Dots, Flip, Letters, Orbit, Poster, Radio, Seven, Water } from './moreFaces';
+import { Digits } from './motion';
+import { useSettings, type Extra, type Face } from './settings';
+import { refresh, useSpotify } from './spotify';
 import { partOfDay, timeInWords } from './words';
 
 /** Ticks at the start of each second or minute, so the clock never lags. */
@@ -31,7 +35,7 @@ export const shortTime = (minutes: number, hours24: boolean) => {
 };
 
 /** What is on now or soon, from the timetable and one-offs. */
-function useDay() {
+export function useDay() {
   const { data, profile, today, minutes } = usePlanner();
   const awake = awakeWindow(profile, today);
   const blocks = blocksFor(today, awake, data.routines, data.events, profile.changes);
@@ -39,7 +43,7 @@ function useDay() {
 }
 
 /** The small lines that go with a clock face, as chosen in settings. */
-function Lines({ now, leave = [] }: { now: Date; leave?: Extra[] }) {
+export function Lines({ now, leave = [] }: { now: Date; leave?: Extra[] }) {
   const { extras, hours24 } = useSettings();
   const { alarms } = useClockwork();
   const { sky } = useSky();
@@ -59,7 +63,7 @@ function Lines({ now, leave = [] }: { now: Date; leave?: Extra[] }) {
 
 function Plain({ now }: { now: Date }) {
   const { hours24 } = useSettings();
-  return <div className="face plain"><time className="huge">{timeOf(now, hours24)}</time></div>;
+  return <div className="face plain"><Digits className="huge">{timeOf(now, hours24)}</Digits></div>;
 }
 
 /** The waking day as one strip, with everything on it in its place. */
@@ -73,7 +77,7 @@ function DayFace({ now }: { now: Date }) {
   const on = minutes >= awake.start && minutes <= awake.end;
   return (
     <div className="face day">
-      <time className="large">{timeOf(now, hours24)}</time>
+      <Digits className="large">{timeOf(now, hours24)}</Digits>
       <Lines now={now} />
       <div className="strip" role="img" aria-label={blocks.map((b) => `${b.title} at ${formatMinutes(b.start)}`).join(', ') || 'Nothing planned today'}>
         <div className="track">
@@ -87,11 +91,11 @@ function DayFace({ now }: { now: Date }) {
   );
 }
 
-const point = (minutes: number, r: number) => {
+export const point = (minutes: number, r: number) => {
   const a = (minutes / 720) * Math.PI * 2 - Math.PI / 2;
   return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`;
 };
-const arc = (from: number, to: number, r: number) => `M${point(from, r)}A${r} ${r} 0 ${to - from > 360 ? 1 : 0} 1 ${point(to, r)}`;
+export const arc = (from: number, to: number, r: number) => `M${point(from, r)}A${r} ${r} 0 ${to - from > 360 ? 1 : 0} 1 ${point(to, r)}`;
 
 /** Hands, with the next twelve hours of plans around the rim. */
 function Dial({ now }: { now: Date }) {
@@ -104,7 +108,7 @@ function Dial({ now }: { now: Date }) {
       <svg viewBox="0 0 200 200" role="img" aria-label={formatMinutes(now.getHours() * 60 + m)}>
         <circle cx="100" cy="100" r="91" className="rim" />
         {soon.map((b) => <path key={b.key} className={`plan ${b.kind}`} d={arc(Math.max(b.start, minutes), Math.min(b.end, minutes + 710), 91)} />)}
-        {Array.from({ length: 12 }, (_, i) => <path key={i} className="mark" d={`M${point(i * 60, 78)}L${point(i * 60, i % 3 ? 74 : 66)}`} />)}
+        {Array.from({ length: 12 }, (_, i) => <path key={i} className="mark" d={`M${point(i * 60, 78)}L${point(i * 60, i % 3 ? 73 : 67)}`} />)}
         <path className="hour" d={`M${point(h + 360, 10)}L${point(h, 42)}`} />
         <path className="minute" d={`M${point(m * 12 + 360, 12)}L${point(m * 12, 68)}`} />
         <circle cx="100" cy="100" r="4.5" className="pin" />
@@ -152,7 +156,7 @@ function SkyFace({ now }: { now: Date }) {
   const { today, minutes } = usePlanner();
   return (
     <div className="face sky">
-      <time className="large">{timeOf(now, hours24)}</time>
+      <Digits className="large">{timeOf(now, hours24)}</Digits>
       {hours[0]
         ? <p className="outside"><SkyIcon word={hours[0].word} night={hours[0].night} /><b>{hours[0].temperature}°</b><span>{weatherWords(sky, today, minutes)?.split(', ')[1]}</span></p>
         : <p className="outside none">Choose where you are in settings to see the weather.</p>}
@@ -165,34 +169,67 @@ function Words({ now }: { now: Date }) {
   const { lead, hour } = timeInWords(now);
   return (
     <div className="face words">
-      <time dateTime={timeOf(now, true)}><span>{lead}</span><strong>{hour}</strong></time>
+      <time dateTime={timeOf(now, true)}><span>{lead}</span><strong className={/clock/.test(hour) ? 'full' : undefined}>{hour}</strong></time>
       {!/mid/.test(hour) && <p>{partOfDay(now.getHours())}</p>}
       <Lines now={now} />
     </div>
   );
 }
 
-function ClawdFace({ now }: { now: Date }) {
+interface FaceProps {
+  now: Date;
+  /** On the clock itself, and not a small picture of it in settings. */
+  live?: boolean;
+  /** What Clawd does while it is talking with you. */
+  mood?: Mood | null;
+}
+
+/** Pictures kept loaded for when there is no internet. */
+const held: HTMLImageElement[] = [];
+
+/** Clawd with everything it does on the website: dressed for the weather, asleep at bedtime, and up for a game when you tap it. */
+function ClawdFace({ now, live = false, mood }: FaceProps) {
   const { hours24 } = useSettings();
-  const { minutes, awake } = useDay();
-  const { sky } = useSky();
-  const { today } = usePlanner();
-  const w = weatherAt(sky, today, minutes);
-  const word = w && skyWord(w);
-  const asleep = minutes < awake.start || minutes > awake.end - 30;
-  const mood = asleep ? 'my-bed' : word === 'rain' ? 'my-rain' : word === 'storm' ? 'my-thunder' : word === 'snow' ? 'my-snow' : word === 'fog' ? 'my-fog' : w && w.temperature < 4 ? 'my-cold' : 'idle';
+  const usual = useClawdMood();
+  const { now: song } = useSpotify();
+  // Music may have been started from a phone, so it looks now and then.
+  useEffect(() => {
+    if (!live) return;
+    void refresh();
+    const t = setInterval(() => void refresh(), 60_000);
+    return () => clearInterval(t);
+  }, [live]);
+  const [greeting, setGreeting] = useState(live);
+  useEffect(() => { const t = setTimeout(() => setGreeting(false), 5000); return () => clearTimeout(t); }, []);
+  const [online, setOnline] = useState(navigator.onLine);
+  // Fetched ahead, because it is too late once the internet has gone.
+  useEffect(() => {
+    if (!live || held.length) return;
+    held.push(...['loop.gif', 'loop-2.gif', 'still.png'].map((f) => Object.assign(new Image(), { src: `./clawd/offline/${f}` })));
+  }, [live]);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
+  const resting: Mood = !online ? 'offline' : song?.playing ? (song.title.length % 2 ? 'disco' : 'radio') : greeting && usual !== 'my-bed' ? 'hello' : usual;
   return (
     <div className="face with-clawd">
-      <div className="friend"><Clawd mood={mood} alone={!mood.startsWith('my-')} scale={3} /></div>
-      <div><time className="large">{timeOf(now, hours24)}</time><Lines now={now} /></div>
+      <Digits className="large">{timeOf(now, hours24)}</Digits>
+      <Lines now={now} />
+      <div className="friend"><Clawd mood={mood ?? resting} play={live} lively={live} /></div>
     </div>
   );
 }
 
-const FACE = { plain: Plain, day: DayFace, dial: Dial, sky: SkyFace, words: Words, clawd: ClawdFace };
+const FACE: Record<Face, (p: FaceProps) => ReactNode> = {
+  plain: Plain, day: DayFace, flip: Flip, water: Water, dial: Dial, letters: Letters, sky: SkyFace, poster: Poster, seven: Seven,
+  orbit: Orbit, chalk: Chalk, radio: Radio, dots: Dots, words: Words, clawd: ClawdFace,
+};
 
-export function ClockFace({ face }: { face: keyof typeof FACE }) {
+export function ClockFace({ face, ...rest }: { face: Face } & Omit<FaceProps, 'now'>) {
   const now = useNow(60_000);
   const Shown = FACE[face];
-  return <Shown now={now} />;
+  return <Shown now={now} {...rest} />;
 }

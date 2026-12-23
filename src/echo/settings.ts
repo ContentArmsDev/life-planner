@@ -1,14 +1,21 @@
 import { useSyncExternalStore } from 'react';
 
 export const FACES = [
-  ['plain', 'Time'], ['day', 'Your day'], ['dial', 'Dial'], ['sky', 'Weather'], ['words', 'In words'], ['clawd', 'Clawd'],
+  ['plain', 'Time'], ['day', 'Your day'], ['flip', 'Flip board'], ['water', 'Rising water'], ['dial', 'Dial'], ['letters', 'Lit letters'],
+  ['sky', 'Weather'], ['poster', 'Poster'], ['seven', 'LED alarm clock'], ['orbit', 'Orbit'], ['chalk', 'Chalk'], ['radio', 'Radio dial'],
+  ['dots', 'Dots'], ['words', 'In words'], ['clawd', 'Clawd'],
 ] as const;
 export type Face = (typeof FACES)[number][0];
 
+/** The names are kept in people's settings, so they stay the same when what they look like changes. */
 export const COLOURS = [
-  ['ink', 'Ink'], ['pine', 'Pine'], ['plum', 'Plum'], ['brick', 'Brick'], ['mist', 'Mist'], ['black', 'Black'],
+  ['ink', 'Midnight'], ['lagoon', 'Lagoon'], ['aurora', 'Aurora'], ['pine', 'Forest'], ['plum', 'Orchid'], ['dusk', 'Dusk'],
+  ['brick', 'Ember'], ['graphite', 'Graphite'], ['black', 'Black'], ['mist', 'Morning'], ['blossom', 'Blossom'], ['citrus', 'Citrus'],
 ] as const;
 export type Colour = (typeof COLOURS)[number][0];
+
+/** The theme that follows the day: light in the morning, and darker as it goes on. */
+export const colourAt = (hour: number): Colour => (hour < 6 ? 'black' : hour < 10 ? 'blossom' : hour < 16 ? 'lagoon' : hour < 21 ? 'dusk' : 'ink');
 
 /** Extra lines a clock face can carry. */
 export const EXTRAS = [['date', 'Date'], ['weather', 'Weather'], ['next', 'What’s next'], ['alarm', 'Next alarm']] as const;
@@ -17,7 +24,7 @@ export type Extra = (typeof EXTRAS)[number][0];
 /** Kept on this device only, because another screen may want to look different. */
 export interface Settings {
   face: Face;
-  colour: Colour;
+  colour: Colour | 'auto';
   extras: Extra[];
   hours24: boolean;
   /** Turns the screen down while you're asleep. */

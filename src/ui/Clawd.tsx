@@ -18,6 +18,8 @@ const CLIPS = {
   'idle-look': [['loop', 2600]],
   'idle-yawn': [['loop', 1200]],
   login: [['loop', 3200], ['loop-2', 3200]],
+  disco: [['loop', 5600], ['loop-2', 5600]],
+  radio: [['loop', 5600], ['loop-2', 5600]],
   'my-rain': [['loop', 3200], ['loop', 3200], ['loop-2', 4200]],
   'my-thunder': [['loop', 4000]],
   'my-snow': [['loop', 4000], ['loop-2', 4000]],
@@ -67,8 +69,8 @@ async function ready(src: string) {
 const entered = new Map<Mood, number>();
 const AGAIN = 10 * 60_000;
 
-/** `alone` crops away the prop panel beside Clawd. `play` lets you click Clawd. */
-export function Clawd({ mood, alone = false, scale = 1, play = false }: { mood: Mood; alone?: boolean; scale?: number; play?: boolean }) {
+/** `alone` crops away the prop panel beside Clawd. `play` lets you click Clawd. `lively` has it do a trick by itself now and then. */
+export function Clawd({ mood, alone = false, scale = 1, play = false, lively = false }: { mood: Mood; alone?: boolean; scale?: number; play?: boolean; lively?: boolean }) {
   const [file, setFile] = useState<string | null>(null);
   const [still, setStill] = useState(reduced.matches);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -97,9 +99,14 @@ export function Clawd({ mood, alone = false, scale = 1, play = false }: { mood: 
     busy.current = false;
     if (still) { void show(`${mood}/still.png`, 0, () => {}); return; }
     const clips: Clip[] = CLIPS[mood];
-    const next = ([name, ms]: Clip) => void show(`${mood}/${name}.gif`, ms, () => next(clips[Math.floor(Math.random() * clips.length)]!));
+    const any = (from: Clip[]) => from[Math.floor(Math.random() * from.length)]!;
+    const next = ([name, ms]: Clip) => void show(`${mood}/${name}.gif`, ms, () => {
+      const [trick, long] = any(TRICKS);
+      if (lively && mood === 'idle' && Math.random() < 0.1) void show(`${trick}.gif`, long, () => next(any(clips)));
+      else next(any(clips));
+    });
     next(clips[0]!);
-  }, [mood, still, show]);
+  }, [mood, still, show, lively]);
 
   useEffect(() => {
     const enter = ENTER[mood];
