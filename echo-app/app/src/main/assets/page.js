@@ -1,4 +1,4 @@
-// Runs inside a web page that Clawd has opened. It numbers what can be pressed, so you and Clawd can both say "number three".
+// Runs inside a web page that Clawd has opened. It lists what can be pressed, with numbers that only Clawd uses.
 window.clawd = window.clawd || (() => {
   const CHOICES = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=tab], [role=menuitem], summary';
   let found = [];
@@ -10,21 +10,6 @@ window.clawd = window.clawd || (() => {
   const nameOf = (e) => (e.getAttribute('aria-label') || e.innerText || e.placeholder || e.title || e.querySelector('img[alt]')?.alt || e.name || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   const isField = (e) => /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(submit|button|checkbox|radio|image)$/.test(e.type);
 
-  const label = () => {
-    document.getElementById('clawd-numbers')?.remove();
-    const layer = document.createElement('div');
-    layer.id = 'clawd-numbers';
-    layer.style.cssText = 'position:absolute;left:0;top:0;z-index:2147483647;pointer-events:none';
-    found.forEach((e, i) => {
-      const r = e.getBoundingClientRect();
-      const tag = document.createElement('span');
-      tag.textContent = i + 1;
-      tag.style.cssText = `position:absolute;left:${Math.max(0, r.left + scrollX)}px;top:${Math.max(0, r.top + scrollY)}px;padding:0 5px;border-radius:4px;background:#ff7d5c;color:#000;font:700 13px/18px sans-serif`;
-      layer.append(tag);
-    });
-    document.body?.append(layer);
-  };
-
   return {
     read() {
       const names = new Set();
@@ -35,7 +20,6 @@ window.clawd = window.clawd || (() => {
         if (key) names.add(key);
         return true;
       }).slice(0, 45);
-      label();
       const links = found.map((e, i) => `[${i + 1}] ${isField(e) ? 'type here: ' : ''}${nameOf(e)}`).join('\n');
       const main = document.querySelector('main, article, [role=main]') ?? document.body;
       const words = main.innerText.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 2500);

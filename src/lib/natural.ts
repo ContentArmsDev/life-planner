@@ -21,8 +21,12 @@ interface State {
   problem: string;
 }
 
+/** The Echo Show's web engine has no voice of its own. */
+export const hasOwnVoice = !globalThis.window || 'speechSynthesis' in window;
+const USUAL: VoiceName = hasOwnVoice ? 'device' : 'flux-florence-en';
+
 const saved = globalThis.localStorage?.getItem(KEY);
-let state: State = { chosen: VOICES.find(([v]) => v === saved)?.[0] ?? 'device', problem: '' };
+let state: State = { chosen: VOICES.find(([v]) => v === saved)?.[0] ?? USUAL, problem: '' };
 const watchers = new Set<() => void>();
 const set = (change: Partial<State>) => {
   state = { ...state, ...change };
@@ -57,6 +61,7 @@ export async function sayNaturally(text: string, onEnd: (left: string) => void):
   const pieces = piecesOf(text);
   let said = 0;
   try {
+    if (!audio) allowSound();
     if (!supabase || !audio) throw new VoiceError('The natural voices need Supabase to be connected.');
     const db = supabase;
     const player = audio;

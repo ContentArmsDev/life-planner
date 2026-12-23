@@ -10,10 +10,11 @@ The app that turns an Echo Show 5 (2nd generation) running Android 11 into Clawd
 
 ## Install
 
-If you use the Kiosk Satellite edition of the image, stop it installing its own app **before** joining Wi-Fi. Two apps can't both have the microphone.
+If you use the Kiosk Satellite edition of the image, stop it installing its own app **before** joining Wi-Fi. Two apps can't both have the microphone. The restart matters: its installer only reads the setting when the Echo starts.
 
 ```
 adb shell setprop persist.echo.ks_install 0
+adb reboot
 ```
 
 Join Wi-Fi, then install Clawd and make it the home screen:

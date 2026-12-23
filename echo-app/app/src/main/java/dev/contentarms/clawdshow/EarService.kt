@@ -16,7 +16,6 @@ import android.os.Process
 import android.util.Base64
 import android.util.Log
 import kotlin.concurrent.thread
-import kotlin.math.min
 
 /**
  * Holds the microphone all the time and listens for "Hey Clawd". Nothing it hears leaves the device or is kept, except
@@ -27,6 +26,7 @@ class EarService : Service() {
 
     // The rest is shared between the listening thread and the page's calls, under this lock.
     private val lock = Any()
+    private val room = Room()
     private var speech: Speech? = null
     private var waiting: ((String?) -> Unit)? = null
     private var finished: String? = null
@@ -57,7 +57,7 @@ class EarService : Service() {
             isFinished = false
             done(finished)
         } else {
-            if (!straightAway || speech == null) speech = Speech(skip = 0)
+            if (!straightAway || speech == null) speech = Speech(skip = 0, room)
             waiting = done
         }
     }
@@ -105,6 +105,7 @@ class EarService : Service() {
             val step = ShortArray(WakeWord.STEP)
             var silent = 0
             var rest = 0
+            var nearly = 0f
             while (running) {
                 var got = 0
                 while (got < step.size) {
@@ -122,22 +123,32 @@ class EarService : Service() {
                 }
                 if (off) continue
 
+                val level = Speech.loudness(step)
+                if (silent == 0) synchronized(lock) { room.add(level) }
                 val score = wake.score(step)
                 if (rest > 0) rest--
-                val woke = rest == 0 && score > Hub.threshold
+                // Mistakes come from long talk, such as the television. In a quiet room it can listen out for fainter voices.
+                val woke = rest == 0 && score > Hub.threshold - if (room.quiet) 0.2f else 0f
                 if (woke) {
-                    Log.i(TAG, "Hey Clawd, $score")
+                    Log.i(TAG, "Hey Clawd, $score, level $level, room ${room.floor}")
                     rest = 25
+                    nearly = 0f
                     synchronized(lock) {
                         finish(null)
                         isFinished = false
-                        speech = Speech(skip = 4)
+                        speech = Speech(skip = 4, room)
                     }
                     Hub.main.post { Hub.activity?.comeForward() ?: MainActivity.open(this) }
                     Hub.emit("wake", null)
                     continue
                 }
-                hearMore(step)
+                // Shows how close it came when it misses you. Only the numbers are written down.
+                if (rest == 0 && score > 0.25f) nearly = maxOf(nearly, score)
+                else if (nearly > 0f) {
+                    Log.i(TAG, "Nearly woke, $nearly, room ${room.floor}, quiet ${room.quiet}")
+                    nearly = 0f
+                }
+                hearMore(step, level)
             }
         } finally {
             echo?.release()
@@ -145,10 +156,12 @@ class EarService : Service() {
         }
     }
 
-    private fun hearMore(step: ShortArray) = synchronized(lock) {
+    private fun hearMore(step: ShortArray, level: Float) = synchronized(lock) {
         val now = speech ?: return
-        Hub.emit("level", min(1.0, Speech.loudness(step) / 3500.0))
-        when (now.add(step)) {
+        val state = now.add(step)
+        Hub.emit("level", now.share(level).toDouble())
+        if (state != Speech.State.GOING) Log.i(TAG, "Message $state, loudest ${now.loudest}, room ${room.floor}")
+        when (state) {
             Speech.State.GOING -> Unit
             Speech.State.NOTHING -> finish(null)
             Speech.State.DONE -> finish(Base64.encodeToString(now.wav(), Base64.NO_WRAP))

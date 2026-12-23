@@ -37,7 +37,7 @@ export const ECHO_TOOLS = [
     kind: one('track', 'artist', 'album', 'playlist'),
   }, ['action']),
   tool('search_web', 'Look up anything current, local or that you are not sure of. It answers the user directly.', { question: text('A full question that makes sense alone') }, ['question']),
-  tool('browser', 'Open and use web pages on the screen. Read the numbered links it gives back, then click or type by number.', {
+  tool('browser', 'Open and use web pages on the screen. Read the numbered links it gives back, then click or type by number. Only you see the numbers, so never say them: use the names.', {
     action: one('open', 'search', 'videos', 'read', 'click', 'type', 'down', 'up', 'back', 'play', 'pause', 'fullscreen', 'close'),
     url: text('For open'), query: text('For search and videos'), number: { type: 'integer', description: 'For click and type' }, text: text('For type'),
     reply: text('Set only when this step finishes the job'),
@@ -58,7 +58,7 @@ const clockLine = () => {
 };
 
 const prompt = (weather: string | null, browserOpen: boolean) => {
-  const { now } = spotifyNow();
+  const { now, linked } = spotifyNow();
   return `Right now you are the voice of a smart display in the user's home, with a small screen, a speaker, a camera and a web browser. They are talking to you out loud, perhaps from across the room, so be brief: one or two sentences unless they want more. What they said was turned into text and may have mistakes, such as "Claude" or "cloud" for your name.
 Every reply is spoken. The screen shows detail, so don't read out what it already shows: when they ask about their day, show it and say what matters most. Use show whenever a picture, timetable or list would help.
 Give reply in the same call whenever a tool takes one, because that is much quicker. Use one tool call where one will do.
@@ -69,7 +69,7 @@ End with a question only if you need the answer, because the microphone opens ag
 
 Weather now: ${weather ?? 'unknown, because no place is set in settings'}
 Timers and alarms: ${clockLine()}
-Music: ${now ? `${now.title} by ${now.artist}, ${now.playing ? 'playing' : 'paused'}` : 'nothing playing'}${browserOpen ? '\nThe web browser is open on the screen.' : ''}`;
+Music: ${now ? `${now.title} by ${now.artist}, ${now.playing ? 'playing' : 'paused'}` : 'nothing playing'}. ${linked ? 'Spotify is linked now, even if earlier messages say it isn’t, so always try the music tool when they ask for music' : 'Spotify isn’t linked yet. They can link it in settings'}.${browserOpen ? '\nThe web browser is open on the screen.' : ''}`;
 };
 
 /** A web page as the model sees it, short enough for Groq's free limit. */

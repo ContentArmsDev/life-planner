@@ -125,7 +125,6 @@ export function useAssistant(db: SupabaseClient | null) {
         return p ? `This is ${p.title} by ${p.artist}.` : 'Nothing is playing on Spotify.';
       }
       case 'browser': await device.browser(q.action); return null;
-      case 'click': await device.click(q.number); return null;
     }
   };
 

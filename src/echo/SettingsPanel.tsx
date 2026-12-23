@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { chooseVoice, useVoice, VOICES, type VoiceName } from '../lib/natural';
+import { chooseVoice, hasOwnVoice, useVoice, VOICES, type VoiceName } from '../lib/natural';
 import { supabase } from '../lib/store';
 import { speak } from '../lib/voice';
 import { findPlaces, setPlace, useSky, type Place } from '../lib/weather';
@@ -47,7 +47,7 @@ function Sound({ assistant }: { assistant: Assistant }) {
       <Row label="Volume"><input type="range" min="0" max="100" step="5" aria-label="Volume" value={assistant.volume.level} onChange={(e) => assistant.setLoudness(Number(e.target.value))} /></Row>
       <Row label="Clawd’s voice" note={problem || undefined}>
         <select aria-label="Clawd’s voice" value={chosen} onChange={(e) => { const v = e.target.value as VoiceName; chooseVoice(v); speak('Hello, it’s Clawd.', v, () => {}); }}>
-          <option value="device">This device’s own</option>
+          {hasOwnVoice && <option value="device">This device’s own</option>}
           {VOICES.map(([v, name, accent]) => <option key={v} value={v}>{name}, {accent}</option>)}
         </select>
       </Row>

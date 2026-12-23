@@ -40,7 +40,7 @@ describe('quick commands', () => {
 
   it('only drives the browser while it is open', () => {
     expect(quick('scroll down', { ringing: false, browser: true })).toEqual({ do: 'browser', action: 'down' });
-    expect(quick('open number three', { ringing: false, browser: true })).toEqual({ do: 'click', number: 3 });
+    expect(quick('press sign in', { ringing: false, browser: true })).toBeNull();
     expect(quick('pause', { ringing: false, browser: true })).toEqual({ do: 'browser', action: 'pause' });
     expect(quick('scroll down', plain)).toBeNull();
   });

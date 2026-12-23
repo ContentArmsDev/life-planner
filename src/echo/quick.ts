@@ -5,8 +5,7 @@ export type Quick =
   | { do: 'timer'; seconds: number; label: string }
   | { do: 'alarm'; time: string }
   | { do: 'play'; action: 'pause' | 'resume' | 'next' | 'previous' }
-  | { do: 'browser'; action: 'back' | 'up' | 'down' | 'close' | 'play' | 'pause' | 'fullscreen' }
-  | { do: 'click'; number: number };
+  | { do: 'browser'; action: 'back' | 'up' | 'down' | 'close' | 'play' | 'pause' | 'fullscreen' };
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -58,8 +57,6 @@ export function quick(said: string, now: { ringing: boolean; browser: boolean })
     if (is(/pause(?: it| the video| video| that)?/)) return { do: 'browser', action: 'pause' };
     if (is(/play|resume|(?:play|resume) (?:it|the video|video)|carry on|continue|unpause/)) return { do: 'browser', action: 'play' };
     if (is(/(?:close|exit|leave|shut)(?: it| that| this| the browser| browser| the page| the video| the website)?/)) return { do: 'browser', action: 'close' };
-    const pick = t.match(/^(?:click|press|tap|open|choose|select|play)(?: on)?(?: link| number| the| video)* (\d{1,3})(?:st|nd|rd|th)?(?: one| link| video)?$/);
-    if (pick) return { do: 'click', number: Number(pick[1]) };
   }
 
   if (is(/(?:go )?home|go back|(?:show |go to |go back to )?(?:me )?the clock|close(?: that| it| this)?|clear the screen/)) return { do: 'home' };

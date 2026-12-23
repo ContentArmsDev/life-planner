@@ -120,12 +120,7 @@ class Browser(context: Context) : FrameLayout(context) {
             // Links that would open other apps go nowhere.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme !in listOf("https", "http")
             override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { tell() }
-            // Pages opened by touch get their numbers too, so that you can go on by voice.
-            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                showAddress()
-                Hub.main.removeCallbacks(number)
-                Hub.main.postDelayed(number, 2500)
-            }
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = showAddress()
             override fun onPageFinished(view: WebView, url: String) {
                 tell()
                 loaded?.let { Hub.main.removeCallbacks(it); Hub.main.postDelayed(it, 900) }
@@ -145,8 +140,6 @@ class Browser(context: Context) : FrameLayout(context) {
         visibility = VISIBLE
         bar.requestFocus()
     }
-
-    private val number = Runnable { if (web != null && loaded == null) js("$script;clawd.read()") {} }
 
     private fun tell() = Hub.emit("browser", JSONObject().put("open", isOpen).put("url", web?.url ?: "").put("title", web?.title ?: ""))
 
@@ -251,7 +244,6 @@ class Browser(context: Context) : FrameLayout(context) {
         web = null
         // Whoever was waiting for a page gets an answer, not silence.
         loaded?.let { Hub.main.removeCallbacks(it); it.run() }
-        Hub.main.removeCallbacks(number)
         putKeyboardAway()
         visibility = GONE
         old?.let { removeView(it); it.destroy() }
