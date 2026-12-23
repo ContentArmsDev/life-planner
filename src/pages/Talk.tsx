@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useClawdMood } from '../lib/clawd';
 import { useVoice } from '../lib/natural';
 import type { Agent } from '../lib/useAgent';
 import { Clawd, type Mood } from '../ui/Clawd';
@@ -24,6 +25,10 @@ export function Talk({ agent }: { agent: Agent }) {
   const end = useRef<HTMLDivElement>(null);
   const { state, messages, changes, approval, error } = agent;
   const idle = state === 'ready';
+  const usual = useClawdMood();
+  const mood = moodOf(agent) === 'idle' ? usual : moodOf(agent);
+  // With nothing beside it, Clawd stands in the middle. Its bed, kite and snowman take up more room.
+  const place = ['my-bed', 'my-kite', 'my-snow'].includes(mood) ? 'wide' : mood.startsWith('idle') || mood.startsWith('my-') ? 'alone' : '';
 
   // Clawd sits beside the newest reply, or beside the dots while working on the next one.
   const busy = state === 'thinking' || state === 'writing-down';
@@ -51,7 +56,7 @@ export function Talk({ agent }: { agent: Agent }) {
           <p className="saying" role="status">{agent.speaking && idle ? 'Speaking' : SAYING[state]}</p>
         </div>
       </header>
-      <div className={`stage ${moodOf(agent) === 'idle' ? 'alone' : ''}`}><Clawd mood={moodOf(agent)} scale={2} /></div>
+      <div className={`stage ${place}`}><Clawd mood={mood} scale={2} play /></div>
       <section className="layer depth-0 talk">
         <div className="layer-in stack">
           {!agent.ready && <p className="empty">Clawd starts talking once Supabase and your Groq key are connected. The README in your Life Planner folder has the steps.</p>}

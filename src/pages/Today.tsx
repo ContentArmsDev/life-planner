@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlanner } from '../lib/planner';
 import type { Bloom } from '../lib/scene';
+import { useClawdMood } from '../lib/clawd';
 import {
   addDays, allDayOn, awakeWindow, blocksFor, byUrgency, changesOn, describeDateInline, formatLength, formatMinutes, freeGaps, fromDateKey, plannerNow, suggestStep, type Block,
 } from '../lib/schedule';
 import { sunOn, useSky, weatherWords } from '../lib/weather';
 import type { Task } from '../lib/types';
-import type { Mood } from '../ui/Clawd';
 import { ChangeEditor } from '../ui/ChangeEditor';
 import { EventEditor, RoutineEditor } from '../ui/editors';
 import { Inbox } from '../ui/Inbox';
@@ -82,7 +82,7 @@ export function Today() {
   const freeNow = asleep || current.length ? 0 : freeUntil - minutes;
   const suggestion = freeNow >= 15 ? suggestStep(data.projects, data.tasks, today, freeNow) : null;
 
-  const mood: Mood = cheer ? 'done' : asleep ? 'idle-doze' : minutes - awake.start < 60 ? 'idle-coffee' : awake.end - minutes < 60 ? 'idle-yawn' : 'idle';
+  const usual = useClawdMood();
   const status = asleep ? 'This is your sleep time.'
     : current.length ? `${current.map((b) => b.title).join(' and ')} until ${formatMinutes(Math.max(...current.map((b) => b.end)))}.`
     : next ? `You’re free until ${next.title} at ${formatMinutes(next.start)}.`
@@ -108,7 +108,7 @@ export function Today() {
           {viewed !== null && <button type="button" onClick={() => { setViewed(null); setRound(round + 1); }}>Back to now</button>}
         </div>
       </header>
-      <Walk sun={sunOn(sky, today)} key={`${today}-${round}`} awake={awake} blocks={blocks} gaps={gaps} blooms={blooms} now={minutes} mood={mood} onOpen={setOpen} onView={setViewed} />
+      <Walk sun={sunOn(sky, today)} key={`${today}-${round}`} awake={awake} blocks={blocks} gaps={gaps} blooms={blooms} now={minutes} mood={cheer ? 'done' : usual} onOpen={setOpen} onView={setViewed} />
 
       <section className="layer depth-0">
         <div className="layer-in split">

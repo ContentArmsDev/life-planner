@@ -81,4 +81,4 @@ Tell Clawd, or use **Week > My routine is changing**, when your normal weeks don
 
 ## Credits
 
-Clawd animations are from [MyClawd](https://codechrisb.github.io/MyClawd/), a fan project by CodeChrisB. Its site offers the GIFs free for fun and non-commercial projects. It is not affiliated with Anthropic.
+Clawd animations are from [MyClawd](https://codechrisb.github.io/MyClawd/), a fan project by CodeChrisB. Its site offers the GIFs free for fun and non-commercial projects. It is not affiliated with Anthropic. The ones in `public/clawd/my-*` were drawn for this app by `scripts/draw-clawd.py`, following MyClawd's guide: the umbrella, snowman, bed, kite and so on. To change them, edit the script and run it with Python and Pillow.

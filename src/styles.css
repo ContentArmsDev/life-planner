@@ -116,6 +116,7 @@ main { position: relative; padding-top: var(--h); animation: arrive .5s .1s back
 .stage { position: absolute; left: 50%; top: calc(var(--h) - 30px - 112px); transform: translateX(-50%); max-width: calc(100vw - 2rem); transition: translate .5s; }
 /* Clawd stands at the left of a wide picture that has room for a screen. Without the screen, move Clawd to the middle. */
 .stage.alone { translate: 29.2% 0; }
+.stage.wide { translate: 7% 0; }
 
 /* Keeps the words clear for the few minutes when the sky is neither light nor dark. */
 [data-sky='dark'] :is(.sky-head, .morning) { text-shadow: 0 0 10px rgb(24 14 50 / .7); }
@@ -146,10 +147,14 @@ main { position: relative; padding-top: var(--h); animation: arrive .5s .1s back
 .notes-below { --bg: var(--soil-4); position: relative; padding: 1.5rem max(2rem, calc((100vw - 72rem) / 2)); }
 .toast { position: fixed; z-index: 6; left: 50%; bottom: 6.5rem; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); }
 
-.clawd { display: block; overflow: hidden; flex: none; }
-.clawd.whole { max-width: 100%; }
+.clawd { position: relative; display: block; overflow: hidden; flex: none; }
+.clawd.open { overflow: visible; }
+.clawd.whole { max-width: 100%; aspect-ratio: 3; }
 .clawd.whole img { width: 100%; height: auto; }
-.clawd img { display: block; max-width: none; image-rendering: pixelated; }
+.clawd img { position: absolute; left: 0; bottom: 0; display: block; max-width: none; image-rendering: pixelated; pointer-events: none; }
+.poke, .poke:is(:hover, :active) { --block: 0; display: block; max-width: 100%; min-height: 0; padding: 0; pointer-events: auto; transform: none; }
+.poke::before { content: none; }
+.poke:active .clawd { translate: 0 3px; }
 
 /* The day as a walk */
 .walk {

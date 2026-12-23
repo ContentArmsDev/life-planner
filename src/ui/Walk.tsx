@@ -98,7 +98,7 @@ export function Walk({ sun, awake, blocks, gaps, blooms, now, mood, onOpen, onVi
         {sun && ([['Sunrise', sun.rise], ['Sunset', sun.set]] as const).map(([word, at]) => at > awake.start && at < awake.end && (
           <span key={word} className="edge sun" style={{ left: `calc(50cqw + ${px(at)}px)` }}>{word} {formatMinutes(at)}</span>
         ))}
-        <div className="walker" style={{ left: `calc(50cqw + ${px(here)}px)` }}><Clawd mood={mood} alone scale={1.5} /></div>
+        <div className="walker" style={{ left: `calc(50cqw + ${px(here)}px)` }} onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}><Clawd mood={mood} alone scale={1.5} play /></div>
       </div>
     </div>
   );

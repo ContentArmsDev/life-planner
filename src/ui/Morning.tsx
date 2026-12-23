@@ -74,7 +74,7 @@ export function Morning() {
         {longest > 0 && <p>Your longest free stretch is {formatLength(longest)}.{idea && ` You could use it for “${idea.task.title}” from ${idea.project.title}.`}</p>}
         <button type="button" className="primary" onClick={() => { scrollTo(0, 0); void save('profiles', { ...profile, greeted_on: today }); }}>Start my day</button>
       </div>
-      <div className="stage"><Clawd mood="hello" scale={2} /></div>
+      <div className="stage"><Clawd mood="hello" scale={2} play /></div>
     </section>
   );
 }

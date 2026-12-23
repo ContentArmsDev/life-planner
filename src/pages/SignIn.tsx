@@ -30,7 +30,7 @@ export function SignIn({ db }: { db: SupabaseClient }) {
   return (
     <main>
       <header className="sky-head"><h1>Life Planner</h1></header>
-      <div className="stage"><Clawd mood="login" scale={2} /></div>
+      <div className="stage"><Clawd mood="login" scale={2} play /></div>
       <section className="layer depth-0">
       <form className="layer-in sign-in" onSubmit={signIn}>
         <Field label="Email"><input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
