@@ -114,7 +114,7 @@ function Display({ account }: { account: string | null }) {
   }, [volume]);
 
   const [menu, setMenu] = useState(false);
-  const words = phase === 'listening' ? (heard ? '' : 'Listening') : phase === 'thinking' ? heard : reply || heard;
+  const words = menu && phase === 'idle' ? '' : phase === 'listening' ? (heard ? '' : 'Listening') : phase === 'thinking' ? heard : reply || heard;
   const quietView = visual?.kind === 'settings';
   const stage = useLeaving(visual, 220);
   const tiles = useLeaving(menu || null, 200);

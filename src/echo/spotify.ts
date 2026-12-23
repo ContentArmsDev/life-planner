@@ -10,6 +10,8 @@ export interface Playing { title: string; artist: string; art: string; playing: 
 interface Tokens { access: string; refresh: string; until: number }
 
 export class SpotifyError extends Error {}
+/** Spotify knows the player, but it isn't ready yet, or it has gone. */
+class NotReady extends SpotifyError {}
 
 const TOKENS = 'life-planner-spotify';
 const VERIFIER = 'life-planner-spotify-verifier';
@@ -82,8 +84,10 @@ async function api<T>(path: string, method = 'GET', body?: object): Promise<T | 
   const res = await fetch(`https://api.spotify.com/v1/${path}`, {
     method, headers: { authorization: `Bearer ${await access()}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body),
   });
+  // Only what was asked and how it went, to follow in the Echo's log.
+  if (onEcho && method !== 'GET') console.warn(`Spotify ${method} ${path.split('?')[0]}: ${res.status}`);
   if (res.status === 403) throw new SpotifyError('Spotify wouldn’t allow that. Playing music this way needs Spotify Premium.');
-  if (res.status === 404) throw new SpotifyError('Nothing is ready to play on. Open Spotify on this device once, then try again.');
+  if (res.status === 404) throw new NotReady('Nothing is ready to play on. Open Spotify on this device once, then try again.');
   if (res.status === 429) throw new SpotifyError('Spotify is asking us to slow down. Try again in a minute.');
   if (!res.ok) throw new SpotifyError('Spotify couldn’t do that.');
   const text = await res.text();
@@ -113,7 +117,7 @@ async function player(): Promise<string> {
   if (!here) {
     const before = new Set(list.map((d) => d.id!));
     // The first two ways keep Spotify out of sight. It starts slowly on a small device, so each gets a while.
-    for (const [how, tries] of [['hold', 6], ['press', 8], ['open', 10]] as const) {
+    for (const [how, tries] of [['hold', 3], ['press', 8], ['open', 10]] as const) {
       if (!(await device.wakeSpotify(how)).installed) throw new SpotifyError('The Spotify app isn’t on this device yet.');
       for (let i = 0; !here && i < tries; i++) {
         await sleep(1500);
@@ -131,6 +135,44 @@ async function player(): Promise<string> {
   return here.id!;
 }
 
+/** A player that has only just started may be listed before it can be used. */
+async function whenReady(start: () => Promise<unknown>) {
+  for (let i = 0; ; i++) {
+    try { return void await start(); } catch (e) {
+      if (!(e instanceof NotReady) || !onEcho || i >= 10) throw e;
+      await sleep(1500);
+    }
+  }
+}
+
+/** Goes up with every request, so that an older one stops looking after its song. */
+let request = 0;
+
+/**
+ * On the Echo a song sometimes pauses by itself in its first seconds. This starts it again,
+ * once only, so that it never argues with someone who pauses it from their phone.
+ */
+async function lookAfter(id: string) {
+  const mine = ++request;
+  let played = false;
+  let restarted = false;
+  for (let i = 0; i < 7; i++) {
+    await sleep(1500);
+    if (mine !== request) return;
+    const c = await api<Current>('me/player').catch(() => null);
+    if (!c || mine !== request) continue;
+    const here = !c.device?.id || c.device.id === id;
+    console.warn(`Spotify check ${i + 1}: ${c.is_playing ? 'playing' : 'paused'} ${here ? 'here' : 'elsewhere'} at ${c.progress_ms ?? 0} ms`);
+    if (!here) return;
+    if (c.is_playing) played = true;
+    else if (played || i > 1) {
+      if (restarted) return;
+      restarted = true;
+      await api(`me/player/play?device_id=${id}`, 'PUT').catch(() => null);
+    }
+  }
+}
+
 export type Kind = 'track' | 'artist' | 'album' | 'playlist';
 interface Found { uri: string; name: string; artists?: { name: string }[] }
 
@@ -141,19 +183,27 @@ export async function play(query: string, kind: Kind, queue = false): Promise<st
   if (!item) throw new SpotifyError(`I couldn’t find ${query} on Spotify.`);
   const id = await player();
   if (queue && kind === 'track') await api(`me/player/queue?${new URLSearchParams({ uri: item.uri, device_id: id })}`, 'POST');
-  else await api(`me/player/play?device_id=${id}`, 'PUT', kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri });
+  else {
+    await whenReady(() => api(`me/player/play?device_id=${id}`, 'PUT', kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri }));
+    if (onEcho) void lookAfter(id);
+  }
   setTimeout(() => void refresh(), 1200);
   return item.artists?.length ? `${item.name} by ${item.artists.map((a) => a.name).join(' and ')}` : item.name;
 }
 
 export async function control(action: 'pause' | 'resume' | 'next' | 'previous') {
-  if (action === 'resume') await api(`me/player/play?device_id=${await player()}`, 'PUT');
+  request++;
+  if (action === 'resume') {
+    const id = await player();
+    await whenReady(() => api(`me/player/play?device_id=${id}`, 'PUT'));
+    if (onEcho) void lookAfter(id);
+  }
   else await api(`me/player/${action}`, action === 'pause' ? 'PUT' : 'POST');
   if (state.now) set({ now: { ...state.now, playing: action !== 'pause' } });
   setTimeout(() => void refresh(), 800);
 }
 
-interface Current { is_playing: boolean; progress_ms: number | null; device?: { name: string }; item: { name: string; duration_ms: number; artists?: { name: string }[]; album?: { images: { url: string }[] } } | null }
+interface Current { is_playing: boolean; progress_ms: number | null; device?: { id?: string | null; name: string }; item: { name: string; duration_ms: number; artists?: { name: string }[]; album?: { images: { url: string }[] } } | null }
 export async function refresh() {
   if (!state.linked) return;
   try {
