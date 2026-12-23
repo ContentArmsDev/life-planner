@@ -3,8 +3,10 @@ package dev.contentarms.clawdshow
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -14,6 +16,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -103,6 +106,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Hub.activity === this) Hub.activity = null
         Hub.main.removeCallbacks(again)
+        letGoOfSpotify()
         speakers.close()
         browser.close()
         page.destroy()
@@ -196,7 +200,7 @@ class MainActivity : Activity() {
         val either = { value: Any?, problem: String? -> if (problem == null) ok(value) else no(problem) }
         try {
             when (val does = call.getString("does")) {
-                "hello" -> ok(JSONObject().put("volume", volumeNow()).put("muted", Hub.ear?.muted == true).put("ringing", Hub.ringing ?: JSONObject.NULL).put("model", Build.MODEL))
+                "hello" -> ok(JSONObject().put("volume", volumeNow()).put("muted", Hub.ear?.muted == true).put("ringing", Hub.ringing ?: JSONObject.NULL).put("model", Build.MODEL).put("names", names()))
                 "hear" -> Hub.ear?.hear(args.optBoolean("now")) { wav -> Hub.main.post { ok(wav) } } ?: no("The microphone isn’t allowed yet.")
                 "stopHearing" -> { Hub.ear?.stopHearing(); ok(null) }
                 "attention" -> { attention(args.getBoolean("on")); ok(null) }
@@ -215,7 +219,7 @@ class MainActivity : Activity() {
                     val start = packageManager.getLaunchIntentForPackage(args.getString("app"))
                     if (start != null) { startActivity(start); ok(null) } else no("That app isn’t here any more.")
                 }
-                "wakeSpotify" -> ok(JSONObject().put("installed", wakeSpotify()))
+                "wakeSpotify" -> ok(JSONObject().put("installed", wakeSpotify(args.optString("how"))))
                 "browse" -> {
                     val url = args.getString("url")
                     if (Uri.parse(url).scheme in listOf("https", "http")) browser.browse(url) { ok(it) } else no("That isn’t a web address.")
@@ -264,15 +268,54 @@ class MainActivity : Activity() {
         Hub.emit("volume", JSONObject().put("level", level).put("shown", true))
     }
 
-    /** Spotify can only be played on once its app has started, so it is opened for a moment. */
-    private fun wakeSpotify(): Boolean {
-        val spotify = packageManager.getLaunchIntentForPackage("com.spotify.music") ?: return false
-        startActivity(spotify.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Hub.main.postDelayed({ open(applicationContext) }, 3500)
+    /** Holding on to one of Spotify's services starts its app out of sight, and stops Android from closing it again to save memory. */
+    private val hold = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
+    private var held = false
+
+    /**
+     * Spotify can only be played on once its app has started. The page asks for the next way when one hasn't worked:
+     * hold on to it, press play on it, and only then open it for a moment.
+     */
+    private fun wakeSpotify(how: String): Boolean {
+        val opened = packageManager.getLaunchIntentForPackage(SPOTIFY) ?: return false
+        Log.i(EarService.TAG, "Starting Spotify: $how")
+        when (how) {
+            "hold" -> {
+                letGoOfSpotify()
+                val service = packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(SPOTIFY), 0).firstOrNull()?.serviceInfo ?: return true
+                held = true
+                val found = bindService(Intent("android.media.browse.MediaBrowserService").setClassName(SPOTIFY, service.name), hold, BIND_AUTO_CREATE or BIND_IMPORTANT)
+                Log.i(EarService.TAG, "Holding ${service.name}: $found")
+            }
+            "press" -> {
+                val receiver = packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(SPOTIFY), 0).firstOrNull()?.activityInfo ?: return true
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    sendOrderedBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setClassName(SPOTIFY, receiver.name).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY)), null)
+                }
+            }
+            else -> {
+                startActivity(opened.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                Hub.main.postDelayed({ open(applicationContext) }, 6000)
+            }
+        }
         return true
     }
 
+    private fun letGoOfSpotify() {
+        if (held) unbindService(hold)
+        held = false
+    }
+
+    /** What Spotify may call this device. */
+    private fun names() = JSONArray(listOfNotNull(Build.MODEL, Settings.Global.getString(contentResolver, "device_name"),
+        try { Settings.Secure.getString(contentResolver, "bluetooth_name") } catch (e: SecurityException) { null }))
+
     companion object {
+        private const val SPOTIFY = "com.spotify.music"
         /** From "hardly ever wakes by mistake" to "hears you from furthest away". */
         const val USUAL = 0.66f
         private val THRESHOLDS = floatArrayOf(0.82f, 0.75f, USUAL, 0.59f, 0.5f)

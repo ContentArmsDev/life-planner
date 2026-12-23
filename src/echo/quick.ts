@@ -1,6 +1,6 @@
 /** Everyday commands that don't need the agent. They are quicker this way, and don't use up Groq's daily limit. */
 export type Quick =
-  | { do: 'web' | 'stop' | 'home' | 'time' | 'date' | 'timersLeft' | 'cancelTimers' | 'music' | 'settings' }
+  | { do: 'web' | 'stop' | 'home' | 'time' | 'date' | 'timersLeft' | 'cancelTimers' | 'music' | 'settings' | 'hello' }
   | { do: 'volume'; to?: number; by?: number }
   | { do: 'timer'; seconds: number; label: string }
   | { do: 'alarm'; time: string }
@@ -48,6 +48,9 @@ export function quick(said: string, now: { ringing: boolean; browser: boolean })
   const is = (r: RegExp) => new RegExp(`^(?:${r.source})$`).test(t);
 
   if (is(/stop|stop it|be quiet|quiet|shush|shut up|cancel|never ?mind|enough|thats all|thats it|no thanks|stop talking|turn it off|stop the alarm|stop the timer/) && (now.ringing || !/alarm|timer/.test(t))) return { do: 'stop' };
+
+  // A plain hello needs no thinking. "Hey Clawd" on its own is only the wake words.
+  if (/^(?:(?:hey|ok|okay) \w+ )?(?:hi|hello|hiya|hey)(?: there| again| clawd| claude| cloud| clawed)*$/.test(said.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()) && !/^hey (?:clawd|claude|cloud|clawed)$/.test(said.toLowerCase().replace(/[^a-z ]+/g, '').trim())) return { do: 'hello' };
 
   if (now.browser) {
     if (is(/(?:scroll |go |page )?down(?: a bit)?|scroll|more|next page/)) return { do: 'browser', action: 'down' };
@@ -105,6 +108,12 @@ export function quick(said: string, now: { ringing: boolean; browser: boolean })
     return { do: 'alarm', time: `${String(h).padStart(2, '0')}:${alarm[2] ?? '00'}` };
   }
   return null;
+}
+
+/** Leaves out requests that failed because of Spotify. The agent would otherwise go on trying them, or repeat an old problem. */
+export function withoutSpotifyTrouble<M extends { role: string; text: string }>(history: M[]): M[] {
+  const trouble = (m?: M) => m?.role === 'assistant' && /nothing is ready to play on|spotify (?:isn.t linked|didn.t start|needs linking|app isn.t|couldn.t)/i.test(m.text);
+  return history.filter((m, i) => !trouble(m) && !(m.role === 'user' && trouble(history[i + 1])));
 }
 
 /** Yes, no, or null when it is something else. */

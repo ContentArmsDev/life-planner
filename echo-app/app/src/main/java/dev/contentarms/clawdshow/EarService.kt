@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
@@ -27,6 +28,7 @@ class EarService : Service() {
     // The rest is shared between the listening thread and the page's calls, under this lock.
     private val lock = Any()
     private val room = Room()
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var speech: Speech? = null
     private var waiting: ((String?) -> Unit)? = null
     private var finished: String? = null
@@ -131,7 +133,7 @@ class EarService : Service() {
                 val score = wake.score(step)
                 if (rest > 0) rest--
                 // Mistakes come from long talk, such as the television. In a quiet room it can listen out for fainter voices.
-                val woke = rest == 0 && score > Hub.threshold - if (room.quiet) 0.2f else 0f
+                val woke = rest == 0 && score > Hub.threshold - if (room.quiet && !audio.isMusicActive) 0.15f else 0f
                 if (woke) {
                     Log.i(TAG, "Hey Clawd, $score, voice $loud, room ${room.floor}")
                     rest = 25

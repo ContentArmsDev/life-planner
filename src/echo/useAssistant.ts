@@ -9,10 +9,10 @@ import { listen, speak, stopSpeaking } from '../lib/voice';
 import { useSky, weatherWords } from '../lib/weather';
 import { addAlarm, addTimer, clockwork, lengthInWords, onceAt, removeTimer, ring, startClockwork, stopRinging } from './clockwork';
 import { device, emit, on, onEcho } from './device';
-import { clean, quick, yesOrNo, type Quick } from './quick';
+import { clean, quick, withoutSpotifyTrouble, yesOrNo, type Quick } from './quick';
 import { change, settings } from './settings';
 import { visited } from './sites';
-import { control, refresh, setModel, spotifyNow, SpotifyError } from './spotify';
+import { control, refresh, setNames, spotifyNow, SpotifyError } from './spotify';
 import { echoExtras, type Visual } from './tools';
 
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -95,6 +95,7 @@ export function useAssistant(db: SupabaseClient | null) {
     switch (q.do) {
       case 'stop': if (clockwork().ringing) stopRinging(); goHome(); return null;
       case 'home': if (browserOpen.current) void device.browser('close'); goHome(); return null;
+      case 'hello': return 'Hello! What can I do for you?';
       case 'settings': show({ kind: 'settings' }); return null;
       case 'web': show({ kind: 'web' }); return null;
       case 'volume': setLoudness(q.to ?? loudness.current + q.by!); return null;
@@ -160,7 +161,7 @@ export function useAssistant(db: SupabaseClient | null) {
     if (!db) return 'Sign in first, so that I can think.';
     const { today, minutes, data, save, remove, profile } = latest.current;
     const add = (role: Message['role'], words: string) => latest.current.save('messages', { id: crypto.randomUUID(), role, text: words, created_at: new Date().toISOString() });
-    const history = [...data.messages].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const history = withoutSpotifyTrouble([...data.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)));
     void add('user', text);
     const answer = await runAgent({
       plan: { profile: () => latest.current.profile ?? profile, today, minutes, data, save, remove }, history, text,
@@ -188,7 +189,7 @@ export function useAssistant(db: SupabaseClient | null) {
     try {
       let text = first ?? (await hear(mine, straightAway));
       while (text && mine === turn.current) {
-        if (!clean(text)) break;
+        if (!clean(text) && !quick(text, { ringing: false, browser: false })) break;
         setHeard(text);
         setPhase('thinking');
         const answer = await respond(text, mine);
@@ -233,7 +234,7 @@ export function useAssistant(db: SupabaseClient | null) {
         loudness.current = h.volume;
         setVolume({ level: h.volume, shown: 0 });
         setMuted(h.muted);
-        setModel(h.model);
+        setNames(h.names ?? [h.model]);
         if (h.ringing) ring(h.ringing);
         void device.sensitivity(settings().sensitivity);
       }).catch(console.error);

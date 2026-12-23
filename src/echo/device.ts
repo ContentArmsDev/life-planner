@@ -62,7 +62,7 @@ function call<T>(does: string, args: object = {}): Promise<T> {
 
 export const device = {
   /** Tells the app the page is ready, and gets how things stand. */
-  hello: () => call<{ volume: number; muted: boolean; ringing: string | null; model: string }>('hello'),
+  hello: () => call<{ volume: number; muted: boolean; ringing: string | null; model: string; names?: string[] }>('hello'),
   /** One spoken message as a WAV file, or null if nothing was said. `now` includes what followed the wake words. */
   hear: async (now: boolean): Promise<Blob | null> => {
     const wav = await call<string | null>('hear', { now });
@@ -85,7 +85,8 @@ export const device = {
   bluetoothSettings: () => call<null>('bluetoothSettings'),
   wifiSettings: () => call<null>('wifiSettings'),
   /** Starts Spotify's own app, so that this device can be played on. */
-  wakeSpotify: () => call<{ installed: boolean }>('wakeSpotify'),
+  /** An older version of the app always opens Spotify for a moment. */
+  wakeSpotify: (how: 'hold' | 'press' | 'open') => call<{ installed: boolean }>('wakeSpotify', { how }),
   browse: (url: string) => call<WebPage>('browse', { url }),
   page: () => call<WebPage>('page'),
   browser: (action: 'back' | 'up' | 'down' | 'close' | 'play' | 'pause' | 'fullscreen') => call<null>('browser', { action }),

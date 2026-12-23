@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { device, onEcho } from './device';
+import { pickPlayer, plain, type Device } from './players';
 import { settings } from './settings';
 import { returned } from './spotifyReturn';
 
@@ -90,29 +91,44 @@ async function api<T>(path: string, method = 'GET', body?: object): Promise<T | 
   try { return text ? JSON.parse(text) as T : null; } catch { return null; }
 }
 
-interface Device { id: string | null; name: string; is_active: boolean; type: string }
-export let model = '';
-export const setModel = (name: string) => { model = name; };
+/** What this device may be called on Spotify. */
+let names: string[] = [];
+export const setNames = (all: string[]) => { names = all.map(plain).filter(Boolean); };
+/** The player that turned out to be this device last time. */
+const PLAYER = 'life-planner-spotify-player';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const players = async () => (await api<{ devices: Device[] }>('me/player/devices'))!.devices.filter((d) => d.id);
 
-/** This device if Spotify is running on it, or whatever is already playing. */
+/** This device if Spotify is running on it. In a browser, whatever is already playing. */
 async function player(): Promise<string> {
-  const find = async () => {
-    const { devices } = (await api<{ devices: Device[] }>('me/player/devices'))!;
-    const usable = devices.filter((d) => d.id);
-    const here = model ? usable.find((d) => d.name.toLowerCase().includes(model.toLowerCase())) : undefined;
-    return here ?? (onEcho ? undefined : usable.find((d) => d.is_active) ?? usable[0]);
-  };
-  let d = await find();
-  if (!d && onEcho) {
-    if (!(await device.wakeSpotify()).installed) throw new SpotifyError('The Spotify app isn’t on this device yet.');
-    for (let i = 0; !d && i < 8; i++) { await sleep(1000); d = await find(); }
-    // Spotify may use another name for it. Something that is playing already is the next best guess.
-    if (!d) d = (await api<{ devices: Device[] }>('me/player/devices'))!.devices.find((x) => x.is_active && x.id);
+  let list = await players();
+  if (!onEcho) {
+    const d = list.find((x) => x.is_active) ?? list[0];
+    if (!d) throw new SpotifyError('Nothing is ready to play on. Open Spotify on this device once, then try again.');
+    return d.id!;
   }
-  if (!d) throw new SpotifyError('Nothing is ready to play on. Open Spotify on this device once, then try again.');
-  return d.id!;
+  const known = localStorage.getItem(PLAYER);
+  let here = pickPlayer(list, names, known);
+  if (!here) {
+    const before = new Set(list.map((d) => d.id!));
+    // The first two ways keep Spotify out of sight. It starts slowly on a small device, so each gets a while.
+    for (const [how, tries] of [['hold', 6], ['press', 8], ['open', 10]] as const) {
+      if (!(await device.wakeSpotify(how)).installed) throw new SpotifyError('The Spotify app isn’t on this device yet.');
+      for (let i = 0; !here && i < tries; i++) {
+        await sleep(1500);
+        list = await players();
+        here = pickPlayer(list, names, known, before);
+      }
+      if (here) break;
+    }
+  }
+  if (!here) {
+    console.warn('Spotify players:', list.map((d) => `${d.type} ${d.name}`).join(', ') || 'none');
+    throw new SpotifyError('Spotify didn’t start in time. Try once more, or open Spotify from settings and check that you’re signed in.');
+  }
+  localStorage.setItem(PLAYER, here.id!);
+  return here.id!;
 }
 
 export type Kind = 'track' | 'artist' | 'album' | 'playlist';

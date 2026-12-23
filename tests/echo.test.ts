@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { clean, digits, quick, seconds, yesOrNo } from '../src/echo/quick';
+import { clean, digits, quick, seconds, withoutSpotifyTrouble, yesOrNo } from '../src/echo/quick';
+import { pickPlayer } from '../src/echo/players';
 import { toUrl } from '../src/echo/sites';
 import { timeInWords } from '../src/echo/words';
 import { LETTERS, litLetters } from '../src/echo/shapes';
@@ -7,7 +8,29 @@ import { countdown, lengthInWords, nextAlarm, nextRings, onceAt } from '../src/e
 
 const plain = { ringing: false, browser: false };
 
+it('finds this device among Spotify’s players', () => {
+  const d = (id: string, name: string) => ({ id, name, is_active: false, type: 'Smartphone' });
+  const names = ['echo show 5 2nd gen ks', 'echo show 5 ks 3ju', 'echo show 5'];
+  const phone = d('p', 'My phone');
+  expect(pickPlayer([phone, d('e', 'Echo Show 5')], names, null)?.id).toBe('e');
+  expect(pickPlayer([phone, d('e', 'echo-show-5-ks-3ju')], names, null)?.id).toBe('e');
+  expect(pickPlayer([phone, d('e', 'cronos')], names, 'e')?.id).toBe('e');
+  expect(pickPlayer([phone, d('e', 'cronos')], names, null, new Set(['p']))?.id).toBe('e');
+  // Never another device by mistake.
+  expect(pickPlayer([phone], names, 'e', new Set(['p']))).toBeUndefined();
+  expect(pickPlayer([d('x', '…')], names, null)).toBeUndefined();
+});
+
+it('forgets requests that Spotify couldn’t do', () => {
+  const m = (role: string, text: string) => ({ role, text });
+  const kept = [m('user', 'What’s on today?'), m('assistant', 'Two things.')];
+  expect(withoutSpotifyTrouble([m('user', 'Play some music'), m('assistant', 'Nothing is ready to play on. Open Spotify on this device once, then try again.'), ...kept, m('user', 'Play Dreams'), m('assistant', 'Spotify isn’t linked yet. You can link it in settings.')])).toEqual(kept);
+});
+
 describe('quick commands', () => {
+  it.each(['Hi', 'Hello.', 'Hi, Claude!', 'Hey Clawd, hello', 'Hello there'])('greets back for “%s”', (said) => expect(quick(said, plain)).toEqual({ do: 'hello' }));
+  it.each(['Hey Clawd.', 'Hello, what’s the weather?', 'Say hello to my mum'])('doesn’t take “%s” for a greeting', (said) => expect(quick(said, plain)).toBeNull());
+
   it.each([
     ['Set a timer for ten minutes.', { do: 'timer', seconds: 600, label: '' }],
     ['Hey Claude, set a 25 minute timer, please.', { do: 'timer', seconds: 1500, label: '' }],
