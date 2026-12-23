@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     // The Echo Show runs Android 11, whose browser part can be older than a phone's.
-    target: ['chrome87', 'safari15', 'firefox100'],
+    target: ['chrome80', 'safari15', 'firefox100'],
     // The Life Planner site, and the Echo Show's own screens.
     rolldownOptions: { input: ['index.html', 'echo.html'] },
   },

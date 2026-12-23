@@ -80,7 +80,7 @@ class Browser(context: Context) : FrameLayout(context) {
 
     private fun button(sign: String, says: String, act: () -> Unit) = TextView(context).apply {
         text = sign
-        textSize = 24f
+        textSize = 28f
         gravity = Gravity.CENTER
         contentDescription = says
         setTextColor(Color.WHITE)
@@ -153,6 +153,8 @@ class Browser(context: Context) : FrameLayout(context) {
     fun browse(url: String, done: (JSONObject) -> Unit) {
         leaveVideo()
         val w = open()
+        // It may still be up from typing on the page underneath.
+        putKeyboardAway()
         tell()
         w.loadUrl(url)
         whenLoaded(10_000, done)

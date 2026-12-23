@@ -131,7 +131,7 @@ function Display({ account }: { account: string | null }) {
       <button type="button" className="face-button" aria-label="Open the menu" onClick={() => (visual || reply ? assistant.goHome() : setMenu(true))} tabIndex={visual ? -1 : 0}>
         <ClockFace face={face} />
       </button>
-      {visual && <div className="stage"><View visual={visual} assistant={assistant} account={account} /><button type="button" className="close" aria-label="Back to the clock" onClick={assistant.goHome}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
+      {visual && <div className="stage"><View visual={visual} assistant={assistant} account={account} /><button type="button" className="close" data-own aria-label="Back to the clock" onClick={assistant.goHome}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
       {words && !quietView && phase !== 'listening' && <div className={`shade${visual || approval ? '' : ' alone'}`} />}
       <Glow phase={phase} level={level} />
       {words && !quietView && <p className={`words${phase === 'thinking' ? ' yours' : ''}${visual || approval ? '' : ' alone'}${words.length > 160 ? ' long' : ''}`} role="status">{words}</p>}

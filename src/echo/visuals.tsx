@@ -70,7 +70,7 @@ function Tasks() {
       {!open.length && <p className="empty">All done. Tell me when something comes up.</p>}
       <ul className="tasks">{open.slice(0, 30).map((t) => (
         <li key={t.id} className={t.priority}>
-          <button type="button" className="tick-off" aria-label={`Mark ${t.title} as done`} onClick={() => void save('tasks', { ...t, done_at: new Date().toISOString() })} />
+          <button type="button" className="tick-off" data-own aria-label={`Mark ${t.title} as done`} onClick={() => void save('tasks', { ...t, done_at: new Date().toISOString() })} />
           <b>{t.title}</b><span>{[t.due_date && describeDate(t.due_date, today), t.project_id && names.get(t.project_id)].filter(Boolean).join(', ')}</span>
         </li>
       ))}</ul>

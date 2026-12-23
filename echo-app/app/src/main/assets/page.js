@@ -1,5 +1,5 @@
 // Runs inside a web page that Clawd has opened. It numbers what can be pressed, so you and Clawd can both say "number three".
-window.clawd ??= (() => {
+window.clawd = window.clawd || (() => {
   const CHOICES = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=tab], [role=menuitem], summary';
   let found = [];
   const seen = (e) => {
@@ -22,7 +22,7 @@ window.clawd ??= (() => {
       tag.style.cssText = `position:absolute;left:${Math.max(0, r.left + scrollX)}px;top:${Math.max(0, r.top + scrollY)}px;padding:0 5px;border-radius:4px;background:#ff7d5c;color:#000;font:700 13px/18px sans-serif`;
       layer.append(tag);
     });
-    document.body.append(layer);
+    document.body?.append(layer);
   };
 
   return {

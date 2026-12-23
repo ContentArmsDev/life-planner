@@ -13,7 +13,7 @@ const TABS = [['clock', 'Clock'], ['sound', 'Sound'], ['bluetooth', 'Bluetooth']
 type Tab = (typeof TABS)[number][0];
 
 const Row = ({ label, note, children }: { label: string; note?: string; children: ReactNode }) => <div className="row"><p><b>{label}</b>{note && <span>{note}</span>}</p><div>{children}</div></div>;
-const Switch = ({ on: value, label, set }: { on: boolean; label: string; set(v: boolean): void }) => <button type="button" role="switch" aria-checked={value} aria-label={label} className="switch" onClick={() => set(!value)} />;
+const Switch = ({ on: value, label, set }: { on: boolean; label: string; set(v: boolean): void }) => <button type="button" role="switch" aria-checked={value} aria-label={label} className="switch" data-own onClick={() => set(!value)} />;
 
 function Clock() {
   const s = useSettings();
