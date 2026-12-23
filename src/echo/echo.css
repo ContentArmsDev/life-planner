@@ -38,8 +38,9 @@ time { font-variant-numeric: tabular-nums; }
 [data-colour='citrus'] { --bg: #ffd84a; --l1: #ffef9a; --l2: #ffb13d; --up: #ffffff80; --shine: #ffffffb0; --ink: #2c1c02; --soft: #5f430a; --spark: #a32812; --g1: #ff5a1f; --g2: #ff2f6d; --g3: #12a58a; }
 
 .lit { background: radial-gradient(65% 95% at var(--x, 30%) var(--y, 0%), var(--l1), transparent), radial-gradient(75% 90% at calc(100% - var(--x, 30%)) 112%, var(--l2), transparent), var(--bg); }
-.screen { position: relative; height: 100%; overflow: hidden; color: var(--ink); background: var(--bg); user-select: none; -webkit-user-select: none; }
-.room { position: absolute; inset: 0; animation: lights-up .9s ease-out; }
+.screen { position: relative; z-index: 0; height: 100%; overflow: hidden; color: var(--ink); background: var(--bg); user-select: none; -webkit-user-select: none; }
+/* Behind everything, also what has no position of its own, such as the sign-in form. */
+.room { position: absolute; z-index: -1; inset: 0; animation: lights-up .9s ease-out; }
 @keyframes lights-up { from { opacity: 0; } }
 .display { position: relative; height: 100%; transition: opacity 1.2s; }
 .display.dim { opacity: .35; }
@@ -312,6 +313,8 @@ select option { background: var(--up); color: var(--ink); }
 .speakers li { display: flex; align-items: center; min-height: 4.4rem; font-size: 1.5rem; } .speakers b { font-weight: 600; } .speakers span { flex: 1; font-size: 1.2rem; color: var(--soft); }
 .sign-in { display: grid; align-content: safe center; gap: 1rem; width: 32rem; height: 100%; padding: 1rem 0; overflow-y: auto; scrollbar-width: none; margin: 0 auto; } .sign-in h1 { font-size: 2.4rem; font-weight: 600; } .sign-in label { display: grid; gap: .3rem; font-size: 1.3rem; } .sign-in [role='alert'] { font-size: 1.3rem; color: var(--spark); }
 
+/* With the keyboard up there is only room for the two fields and the button. */
+@media (min-aspect-ratio: 3/1) { .sign-in { gap: .5rem; padding: .5rem 0; } .sign-in h1 { display: none; } }
 /* The keyboard leaves no room for Clawd as well. */
 .sign-in .friend { display: none; } @media (min-height: 420px) { .sign-in { margin-left: 25rem; } .sign-in .friend { display: block; bottom: 6rem; } .sign-in .friend .clawd { width: 21rem !important; height: 7rem !important; } .sign-in .friend .clawd img { width: 21rem; } }
 
