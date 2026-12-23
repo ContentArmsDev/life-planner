@@ -112,12 +112,16 @@ function General({ account }: { account: string | null }) {
   const { place } = useSky();
   const [text, setText] = useState('');
   const [places, setPlaces] = useState<Place[] | null>(null);
+  const [apps, setApps] = useState<{ app: string; name: string }[]>([]);
+  // An older version of the app doesn't know this yet.
+  useEffect(() => { if (onEcho) void device.apps().then(setApps, () => {}); }, []);
   const search = (e: FormEvent) => { e.preventDefault(); if (text.trim().length > 1) void findPlaces(text.trim()).then(setPlaces, () => setPlaces([])); };
   return (
     <>
       <form onSubmit={search}><Row label="Where you are" note={place?.name ?? 'Needed for the weather'}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Town or postcode" aria-label="Town or postcode" /><button type="submit">Search</button></Row></form>
       {places && (places.length ? <ul className="chips">{places.map((p) => <li key={`${p.latitude},${p.longitude}`}><button type="button" onClick={() => { void setPlace(p); setPlaces(null); setText(''); }}>{p.name}</button></li>)}</ul> : <p className="note">Nothing was found. Try the nearest town.</p>)}
       {onEcho && <Row label="Wi-Fi"><button type="button" onClick={() => void device.wifiSettings()}>Open</button></Row>}
+      {apps.length > 0 && <Row label="Other apps" note="Say “Hey Clawd” to come back"><ul className="chips">{apps.map((a) => <li key={a.app}><button type="button" onClick={() => void device.launch(a.app)}>{a.name}</button></li>)}</ul></Row>}
       {account && <Row label="Signed in" note={account}><button type="button" onClick={() => void supabase?.auth.signOut({ scope: 'local' })}>Sign out</button></Row>}
       <p className="note">Weather from Open-Meteo. Pictures from Wikipedia and Wikimedia Commons.</p>
     </>

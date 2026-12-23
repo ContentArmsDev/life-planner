@@ -106,6 +106,8 @@ class EarService : Service() {
             var silent = 0
             var rest = 0
             var nearly = 0f
+            // How loud you were, for the log.
+            var loud = 0f
             while (running) {
                 var got = 0
                 while (got < step.size) {
@@ -125,12 +127,13 @@ class EarService : Service() {
 
                 val level = Speech.loudness(step)
                 if (silent == 0) synchronized(lock) { room.add(level) }
+                loud = maxOf(level, loud * 0.95f)
                 val score = wake.score(step)
                 if (rest > 0) rest--
                 // Mistakes come from long talk, such as the television. In a quiet room it can listen out for fainter voices.
                 val woke = rest == 0 && score > Hub.threshold - if (room.quiet) 0.2f else 0f
                 if (woke) {
-                    Log.i(TAG, "Hey Clawd, $score, level $level, room ${room.floor}")
+                    Log.i(TAG, "Hey Clawd, $score, voice $loud, room ${room.floor}")
                     rest = 25
                     nearly = 0f
                     synchronized(lock) {
@@ -143,9 +146,9 @@ class EarService : Service() {
                     continue
                 }
                 // Shows how close it came when it misses you. Only the numbers are written down.
-                if (rest == 0 && score > 0.25f) nearly = maxOf(nearly, score)
+                if (rest == 0 && score > 0.15f) nearly = maxOf(nearly, score)
                 else if (nearly > 0f) {
-                    Log.i(TAG, "Nearly woke, $nearly, room ${room.floor}, quiet ${room.quiet}")
+                    Log.i(TAG, "Nearly woke, $nearly, voice $loud, room ${room.floor}, quiet ${room.quiet}")
                     nearly = 0f
                 }
                 hearMore(step, level)

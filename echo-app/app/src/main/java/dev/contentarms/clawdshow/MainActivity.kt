@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioAttributes
@@ -35,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -208,6 +210,11 @@ class MainActivity : Activity() {
                 "bluetoothForget" -> { speakers.forget(args.getString("address")); ok(null) }
                 "bluetoothSettings" -> { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); ok(null) }
                 "wifiSettings" -> { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)); ok(null) }
+                "apps" -> ok(otherApps())
+                "launch" -> {
+                    val start = packageManager.getLaunchIntentForPackage(args.getString("app"))
+                    if (start != null) { startActivity(start); ok(null) } else no("That app isn’t here any more.")
+                }
                 "wakeSpotify" -> ok(JSONObject().put("installed", wakeSpotify()))
                 "browse" -> {
                     val url = args.getString("url")
@@ -223,6 +230,13 @@ class MainActivity : Activity() {
             Log.e(EarService.TAG, "Couldn't do ${call.optString("does")}", e)
             no(e.message ?: "That didn’t work.")
         }
+    }
+
+    /** This is the home screen, so there is no other way to open an app that was added later. */
+    private fun otherApps(): JSONArray {
+        val icons = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        val added = icons.filter { it.activityInfo.packageName != packageName && it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+        return JSONArray(added.map { JSONObject().put("app", it.activityInfo.packageName).put("name", it.loadLabel(packageManager).toString()) })
     }
 
     /** While Clawd listens or talks, music gets quieter and the browser makes room for the words below it. */
@@ -260,8 +274,8 @@ class MainActivity : Activity() {
 
     companion object {
         /** From "hardly ever wakes by mistake" to "hears you from furthest away". */
-        const val USUAL = 0.75f
-        private val THRESHOLDS = floatArrayOf(0.92f, 0.85f, USUAL, 0.65f, 0.55f)
+        const val USUAL = 0.66f
+        private val THRESHOLDS = floatArrayOf(0.82f, 0.75f, USUAL, 0.59f, 0.5f)
 
         fun open(context: Context) = context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }

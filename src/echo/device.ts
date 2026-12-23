@@ -71,6 +71,8 @@ export const device = {
   stopHearing: () => call<null>('stopHearing'),
   /** Quietens music, and makes room below the browser for what is said. */
   attention: (isOn: boolean) => call<null>('attention', { on: isOn }),
+  apps: () => call<{ app: string; name: string }[]>('apps'),
+  launch: (app: string) => call<null>('launch', { app }),
   sensitivity: (value: number) => call<null>('sensitivity', { value }),
   volume: (level: number) => call<null>('volume', { level }),
   brightness: (level: number) => call<null>('brightness', { level }),

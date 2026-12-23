@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.inputmethodservice.InputMethodService
-import android.os.Build
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -24,7 +23,7 @@ class Keyboard : InputMethodService() {
     /** Android keeps room below for its navigation bar even while that is hidden. The page needs the room more. */
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= 30) window.window?.run { attributes = attributes.apply { isFitInsetsIgnoringVisibility = false } }
+        window.window?.decorView?.setOnApplyWindowInsetsListener(null)
     }
 
     override fun onCreateInputView(): View = KeysView(this, ::press).also { view = it }

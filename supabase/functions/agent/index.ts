@@ -9,7 +9,8 @@ const CHAT_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-
 // The ones that can search the web by themselves, and the one that can see.
 const SEARCH_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
 const SIGHT_MODELS = ['qwen/qwen3.8-27b'];
-const SPEECH_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+// The full model copes better than the turbo one with a quiet voice from across the room.
+const SPEECH_MODELS = ['whisper-large-v3', 'whisper-large-v3-turbo'];
 
 const DEEPGRAM = 'https://api.deepgram.com';
 const MAX_SPEAK = 2_000;
@@ -121,6 +122,10 @@ export async function handle(req: Request): Promise<Response> {
       const body = new FormData();
       body.set('file', file);
       body.set('model', model);
+      // Told the language, it doesn't mistake a mumbled sentence for another one.
+      body.set('language', 'en');
+      body.set('temperature', '0');
+      body.set('prompt', 'Hey Clawd.');
       return fetch(`${GROQ}/audio/transcriptions`, { method: 'POST', headers, body });
     });
   }

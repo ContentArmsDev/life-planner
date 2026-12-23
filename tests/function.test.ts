@@ -57,7 +57,8 @@ it('sends speech to Whisper', async () => {
   form.set('file', new Blob(['x'], { type: 'audio/webm' }), 'speech.webm');
   expect(await (await post(form)).json()).toEqual({ text: 'hello' });
   expect(calls[1]!.url).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
-  expect((calls[1]!.init.body as FormData).get('model')).toBe('whisper-large-v3-turbo');
+  const sent = calls[1]!.init.body as FormData;
+  expect([sent.get('model'), sent.get('language')]).toEqual(['whisper-large-v3', 'en']);
 });
 
 it('turns away malformed and oversized requests', async () => {
