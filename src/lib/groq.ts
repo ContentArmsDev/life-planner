@@ -19,6 +19,8 @@ async function call(db: SupabaseClient, body: FormData | object): Promise<any> {
   if (detail.error === 'busy') throw new AgentError(`Groq’s free limit is used up for now. Try again in ${wait(detail.retry_after)}.`);
   if (detail.error === 'no_key') throw new AgentError('The Groq key isn’t set yet. Add GROQ_API_KEY to your Supabase Edge Function secrets.');
   if (detail.error === 'bad_key') throw new AgentError('Groq didn’t accept the key. Check GROQ_API_KEY in your Supabase Edge Function secrets.');
+  // The version from before the Echo Show doesn't know searches or pictures.
+  if (detail.error === 'bad_request' && ('search' in body || 'look' in body)) throw new AgentError('The “agent” function in Supabase needs updating before I can do that.');
   if (status === 401) throw new AgentError('You’ve been signed out. Sign in again to talk to Clawd.');
   if (status === 404) throw new AgentError('The agent isn’t set up yet. Deploy the “agent” Edge Function in Supabase.');
   throw new AgentError('Clawd couldn’t be reached. Check your connection and try again.');
@@ -32,8 +34,18 @@ export async function askGroq(db: SupabaseClient, messages: ChatMessage[], tools
 
 export async function transcribe(db: SupabaseClient, audio: Blob): Promise<string> {
   const form = new FormData();
-  form.set('file', audio, audio.type.includes('mp4') ? 'speech.mp4' : audio.type.includes('ogg') ? 'speech.ogg' : 'speech.webm');
+  form.set('file', audio, audio.type.includes('wav') ? 'speech.wav' : audio.type.includes('mp4') ? 'speech.mp4' : audio.type.includes('ogg') ? 'speech.ogg' : 'speech.webm');
   return String((await call(db, form)).text ?? '').trim();
+}
+
+/** Looks something up on the web. The answer comes back ready to be read aloud. */
+export async function searchWeb(db: SupabaseClient, query: string): Promise<string> {
+  return String((await call(db, { search: query })).choices?.[0]?.message?.content ?? '').trim();
+}
+
+/** Answers a question about a picture, given as a data: address. */
+export async function lookAt(db: SupabaseClient, picture: string, question: string): Promise<string> {
+  return String((await call(db, { look: picture, question })).choices?.[0]?.message?.content ?? '').trim();
 }
 
 export class VoiceError extends Error {}

@@ -70,6 +70,10 @@ Add the site's address in Supabase's **Authentication** URL settings too. Keep n
 
 Tell Clawd, or use **Week > My routine is changing**, when your normal weeks don't hold: a holiday, other hours, exams. Everything goes back to normal after the last day. If you set up email before this was added, deploy the `mail` function again so the daily itinerary knows about these changes too.
 
+## The Echo Show
+
+`echo.html` is a second set of screens for an Echo Show 5: clock faces, "Hey Clawd", timers, music and a browser Clawd can use. Open it in an ordinary browser to try most of it. [echo-app/README.md](echo-app/README.md) has the app and the steps for the device. It needs the newest `agent` function, for web searches and the camera.
+
 ## Commands
 
 | Command | What it does |

@@ -1,0 +1,167 @@
+package dev.contentarms.clawdshow
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.os.IBinder
+import android.os.Process
+import android.util.Base64
+import android.util.Log
+import kotlin.concurrent.thread
+import kotlin.math.min
+
+/**
+ * Holds the microphone all the time and listens for "Hey Clawd". Nothing it hears leaves the device or is kept, except
+ * the message that follows those words, which goes to the page.
+ */
+class EarService : Service() {
+    @Volatile private var running = true
+
+    // The rest is shared between the listening thread and the page's calls, under this lock.
+    private val lock = Any()
+    private var speech: Speech? = null
+    private var waiting: ((String?) -> Unit)? = null
+    private var finished: String? = null
+    private var isFinished = false
+    var muted = false
+        private set
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startForeground(1, notice(this, "Listening for “Hey Clawd”"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        Hub.ear = this
+        thread(name = "ear") { listen() }
+    }
+
+    override fun onDestroy() {
+        running = false
+        Hub.ear = null
+        super.onDestroy()
+    }
+
+    /** `straightAway` takes what has been said since the wake words. Otherwise it starts from now. */
+    fun hear(straightAway: Boolean, done: (String?) -> Unit) = synchronized(lock) {
+        waiting?.invoke(null)
+        waiting = null
+        if (straightAway && isFinished) {
+            isFinished = false
+            done(finished)
+        } else {
+            if (!straightAway || speech == null) speech = Speech(skip = 0)
+            waiting = done
+        }
+    }
+
+    fun stopHearing() = synchronized(lock) { finish(null) }
+
+    private fun finish(wav: String?) {
+        speech = null
+        val done = waiting
+        waiting = null
+        // The page may not have asked yet, because it was still waking up.
+        finished = wav
+        isFinished = done == null && wav != null
+        done?.invoke(wav)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listen() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val asset = { name: String -> assets.open(name).use { it.readBytes() } }
+        WakeWord(asset("melspectrogram.onnx"), asset("embedding_model.onnx"), Head(asset("hey_clawd.bin"))).use { wake ->
+            while (running) {
+                try {
+                    record(wake)
+                } catch (e: Exception) {
+                    Log.e(TAG, "The microphone stopped", e)
+                }
+                // Something else may have it for a moment.
+                if (running) Thread.sleep(2000)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun record(wake: WakeWord) {
+        val smallest = AudioRecord.getMinBufferSize(Speech.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val mic = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, Speech.RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(smallest, WakeWord.STEP * 2 * 12),
+        )
+        val echo = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true } else null
+        try {
+            check(mic.state == AudioRecord.STATE_INITIALIZED) { "no microphone" }
+            mic.startRecording()
+            val step = ShortArray(WakeWord.STEP)
+            var silent = 0
+            var rest = 0
+            while (running) {
+                var got = 0
+                while (got < step.size) {
+                    val n = mic.read(step, got, step.size - got)
+                    check(n > 0) { "reading failed: $n" }
+                    got += n
+                }
+                // A room is never perfectly silent, so nothing but zeros means the button on top has cut the microphones off.
+                silent = if (step.all { it.toInt() == 0 }) silent + 1 else 0
+                val off = silent > 12
+                if (off != muted) {
+                    muted = off
+                    if (off) stopHearing()
+                    Hub.emit("muted", off)
+                }
+                if (off) continue
+
+                val score = wake.score(step)
+                if (rest > 0) rest--
+                val woke = rest == 0 && score > Hub.threshold
+                if (woke) {
+                    Log.i(TAG, "Hey Clawd, $score")
+                    rest = 25
+                    synchronized(lock) {
+                        finish(null)
+                        isFinished = false
+                        speech = Speech(skip = 4)
+                    }
+                    Hub.main.post { Hub.activity?.comeForward() ?: MainActivity.open(this) }
+                    Hub.emit("wake", null)
+                    continue
+                }
+                hearMore(step)
+            }
+        } finally {
+            echo?.release()
+            mic.release()
+        }
+    }
+
+    private fun hearMore(step: ShortArray) = synchronized(lock) {
+        val now = speech ?: return
+        Hub.emit("level", min(1.0, Speech.loudness(step) / 3500.0))
+        when (now.add(step)) {
+            Speech.State.GOING -> Unit
+            Speech.State.NOTHING -> finish(null)
+            Speech.State.DONE -> finish(Base64.encodeToString(now.wav(), Base64.NO_WRAP))
+        }
+    }
+
+    companion object {
+        const val TAG = "Clawd"
+
+        fun notice(service: Service, text: String): Notification {
+            service.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel("clawd", "Clawd", NotificationManager.IMPORTANCE_LOW))
+            return Notification.Builder(service, "clawd").setSmallIcon(R.drawable.icon).setContentTitle(text).build()
+        }
+    }
+}

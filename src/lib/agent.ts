@@ -44,6 +44,23 @@ export interface AgentRun {
   /** Shows the changes that need a yes, and resolves with the answer. */
   approve(labels: string[]): Promise<boolean>;
   onChange(change: Change): void;
+  /** What the Echo Show adds: a screen, a speaker, a browser and a camera. */
+  extras?: Extras;
+}
+
+export interface Extras {
+  tools: unknown[];
+  prompt: string;
+  /** Null when the tool isn't one of these. */
+  run(name: string, args: Record<string, unknown>): Promise<ExtraResult | null>;
+}
+
+export interface ExtraResult {
+  result: string;
+  /** What to say, when nothing is left for the model to work out. */
+  say?: string;
+  /** Written by strangers, such as a web page. Changes to the plan then need a yes. */
+  untrusted?: boolean;
 }
 
 const text = (description: string) => ({ type: 'string', description });
@@ -500,15 +517,15 @@ function recent(history: Message[]): ChatMessage[] {
 const MAX_ROUNDS = 4;
 
 /** Runs one message from the user to its reply. */
-export async function runAgent({ plan, history, text: said, ask, approve, onChange }: AgentRun): Promise<string> {
+export async function runAgent({ plan, history, text: said, ask, approve, onChange, extras }: AgentRun): Promise<string> {
   const refs = new Refs();
   // Kept up to date here, because the screen's copy only changes after it redraws.
   let data = plan.data;
   let profile = plan.profile();
-  // Email is written by strangers. Once it has been read, every change needs a yes, whatever the settings say.
-  let readEmail = false;
+  // Email and web pages are written by strangers. Once one has been read, every change needs a yes, whatever the settings say.
+  let readOutside = false;
   const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt(plan, refs) },
+    { role: 'system', content: systemPrompt(plan, refs) + (extras ? `\n\n${extras.prompt}` : '') },
     ...recent(history),
     { role: 'user', content: said },
   ];
@@ -532,7 +549,7 @@ export async function runAgent({ plan, history, text: said, ask, approve, onChan
     const steps = planned as Step[];
     const permissions = profile.permissions;
     // Every change waits for the answer, since one may depend on another.
-    const needsYes = steps.filter((s) => readEmail || permissions[s.permission] !== 'do');
+    const needsYes = steps.filter((s) => readOutside || permissions[s.permission] !== 'do');
     if (needsYes.length && !(await approve(steps.map((s) => s.label)))) {
       return { ok: false, result: 'The user said no, so nothing was changed. Do not try again. Acknowledge it briefly.' };
     }
@@ -576,8 +593,9 @@ export async function runAgent({ plan, history, text: said, ask, approve, onChan
     return { ok, result: results.join('\n') };
   };
 
-  for (let round = 1; round <= MAX_ROUNDS; round++) {
-    const answer = await ask(messages, TOOLS);
+  const tools = extras ? [...TOOLS, ...extras.tools] : TOOLS;
+  for (let round = 1; round <= (extras ? MAX_ROUNDS + 2 : MAX_ROUNDS); round++) {
+    const answer = await ask(messages, tools);
     const calls = answer.tool_calls ?? [];
     if (!calls.length) return answer.content?.trim() || 'Sorry, I lost my train of thought. Could you say that again?';
     messages.push({ role: 'assistant', content: answer.content ?? '', tool_calls: calls });
@@ -601,12 +619,15 @@ export async function runAgent({ plan, history, text: said, ask, approve, onChan
         result = describeWeek(args.from, data, profile, refs);
         settled = false;
       } else if (call.function.name === 'read_emails') {
-        readEmail = true;
+        readOutside = true;
         result = describeEmails(data);
         settled = false;
       } else {
-        result = 'That did not work. Check the tool name and its arguments.';
-        settled = false;
+        const extra = await extras?.run(call.function.name, args);
+        result = extra?.result ?? 'That did not work. Check the tool name and its arguments.';
+        if (extra?.untrusted) readOutside = true;
+        if (extra?.say) replies.push(extra.say);
+        else settled = false;
       }
       messages.push({ role: 'tool', tool_call_id: call.id, content: result });
     }

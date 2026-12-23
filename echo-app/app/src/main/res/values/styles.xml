@@ -1,0 +1,6 @@
+<resources>
+    <style name="Clawd" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorAccent">#FF7D5C</item>
+    </style>
+</resources>
