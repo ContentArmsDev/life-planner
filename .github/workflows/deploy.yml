@@ -1,0 +1,53 @@
+name: Put the site online
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the settings
+        run: |
+          case "$VITE_SUPABASE_URL" in https://*) ;; *) echo "::error::Add the repository variable VITE_SUPABASE_URL"; exit 1;; esac
+          case "$VITE_SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            sb_secret_*) echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY holds a secret key. Replace it with the publishable one."; exit 1;;
+            *) echo "::error::Add the repository variable VITE_SUPABASE_PUBLISHABLE_KEY, which starts with sb_publishable_"; exit 1;;
+          esac
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

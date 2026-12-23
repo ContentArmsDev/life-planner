@@ -1,0 +1,92 @@
+import { useSyncExternalStore } from 'react';
+import { fetchSpeech, VoiceError } from './groq';
+import { piecesOf } from './spoken';
+import { supabase } from './store';
+
+/** Deepgram's voices. The British and Irish ones and the featured American ones. */
+export const VOICES = [
+  ['flux-florence-en', 'Florence', 'British'], ['flux-gemma-en', 'Gemma', 'British'], ['flux-claire-en', 'Claire', 'British'],
+  ['flux-warren-en', 'Warren', 'British'], ['flux-sean-en', 'Sean', 'British'], ['flux-jack-en', 'Jack', 'British'],
+  ['flux-maeve-en', 'Maeve', 'Irish'], ['flux-conor-en', 'Conor', 'Irish'],
+  ['flux-sienna-en', 'Sienna', 'American'], ['flux-jess-en', 'Jess', 'American'], ['flux-heather-en', 'Heather', 'American'], ['flux-hannah-en', 'Hannah', 'American'],
+  ['flux-jordan-en', 'Jordan', 'American'], ['flux-cole-en', 'Cole', 'American'], ['flux-cliff-en', 'Cliff', 'American'],
+] as const;
+export type VoiceName = 'device' | (typeof VOICES)[number][0];
+
+const KEY = 'life-planner-voice';
+
+interface State {
+  chosen: VoiceName;
+  /** Why the chosen voice couldn't be used last time, or empty. */
+  problem: string;
+}
+
+const saved = globalThis.localStorage?.getItem(KEY);
+let state: State = { chosen: VOICES.find(([v]) => v === saved)?.[0] ?? 'device', problem: '' };
+const watchers = new Set<() => void>();
+const set = (change: Partial<State>) => {
+  state = { ...state, ...change };
+  watchers.forEach((w) => w());
+};
+const watch = (w: () => void) => { watchers.add(w); return () => watchers.delete(w); };
+export const useVoice = () => useSyncExternalStore(watch, () => state);
+
+export function chooseVoice(chosen: VoiceName) {
+  localStorage.setItem(KEY, chosen);
+  set({ chosen, problem: '' });
+}
+
+let audio: AudioContext | null = null;
+
+/** Browsers only allow sound that follows a click or key press, so this is called from one. */
+export function allowSound() {
+  if (state.chosen === 'device') return;
+  audio ??= new AudioContext();
+  void audio.resume();
+}
+
+let current: { stopped: boolean; source?: AudioBufferSourceNode } | null = null;
+
+/** Reads text with the chosen voice. `onEnd` gets whatever could not be said, which is empty when all went well. */
+export async function sayNaturally(text: string, onEnd: (left: string) => void): Promise<void> {
+  hushNatural();
+  const mine: NonNullable<typeof current> = { stopped: false };
+  current = mine;
+  const pieces = piecesOf(text);
+  let said = 0;
+  try {
+    if (!supabase || !audio) throw new VoiceError('The natural voices need Supabase to be connected.');
+    const db = supabase;
+    const player = audio;
+    const fetchPiece = (i: number) => fetchSpeech(db, pieces[i]!, state.chosen).then((data) => player.decodeAudioData(data));
+    let next = pieces.length ? fetchPiece(0) : null;
+    for (; next; said++) {
+      const buffer: AudioBuffer = await next;
+      if (mine.stopped) return;
+      // The piece after this one is made while this one is heard.
+      next = said + 1 < pieces.length ? fetchPiece(said + 1) : null;
+      next?.catch(() => {});
+      const source = player.createBufferSource();
+      source.buffer = buffer;
+      source.connect(player.destination);
+      mine.source = source;
+      await new Promise<void>((resolve) => { source.onended = () => resolve(); source.start(); });
+      if (mine.stopped) return;
+    }
+    set({ problem: '' });
+  } catch (e) {
+    if (mine.stopped) return;
+    set({ problem: e instanceof VoiceError ? e.message : 'The natural voice couldn’t be reached.' });
+    if (!(e instanceof VoiceError)) console.error(e);
+  }
+  current = null;
+  onEnd(pieces.slice(said).join(' '));
+}
+
+/** Stops at once, without calling `onEnd`. */
+export function hushNatural() {
+  if (!current) return;
+  current.stopped = true;
+  current.source?.stop();
+  current = null;
+}
