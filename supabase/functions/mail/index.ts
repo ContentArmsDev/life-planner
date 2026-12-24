@@ -1,5 +1,37 @@
 // Made by "npm run build:mail" from supabase/mail. Change the files there, not this one.
 
+// src/lib/colors.ts
+var COLORS = {
+  blue: { name: "Blue", face: "#8cc6ff", lip: "#d3eaff", side: "#35679f", ground: "#4f9fe8" },
+  teal: { name: "Teal", face: "#6fe0d6", lip: "#cdf8f3", side: "#1f7f78", ground: "#28b3a8" },
+  green: { name: "Green", face: "#8fe08a", lip: "#dbf9d6", side: "#3d8a48", ground: "#b4f07a" },
+  yellow: { name: "Yellow", face: "#ffd84f", lip: "#fff0b5", side: "#9a7410", ground: "#f0c829" },
+  orange: { name: "Orange", face: "#ffab66", lip: "#ffdfc2", side: "#a9561a", ground: "#f08a35" },
+  red: { name: "Red", face: "#ff8f85", lip: "#ffd5d0", side: "#a83a34", ground: "#e2554c" },
+  pink: { name: "Pink", face: "#ff9fc4", lip: "#ffdcea", side: "#a8406f", ground: "#f2689f" },
+  purple: { name: "Purple", face: "#c9a6ff", lip: "#eadcff", side: "#6f45b0", ground: "#9b6cf0" }
+};
+var COLOR_NAMES = Object.keys(COLORS);
+var isColor = (c) => typeof c === "string" && Object.hasOwn(COLORS, c);
+var SUITS = [
+  [/\b(?:dentist|doctors?|gp|hospital|clinic|optician|vet|therapy|physio|appointment|medicine|prescription)\b/i, "red"],
+  [/\b(?:gym|run|running|swim|swimming|yoga|football|tennis|cycling|workout|exercise|training)\b/i, "orange"],
+  [/\b(?:walk|dogs?|garden|gardening|plants?|lawn|hike|park|allotment)\b/i, "green"],
+  [/\b(?:work|shift|office|meeting|standup|client|interview)\b/i, "blue"],
+  [/\b(?:school|college|uni|university|homework|essay|study|revision|revise|lecture|class|lesson|exam|course|read|reading)\b/i, "purple"],
+  [/\b(?:birthday|party|date|dinner|lunch|drinks|pub|wedding|friends?|family|mum|dad|anniversary)\b/i, "pink"],
+  [/\b(?:shop|shopping|groceries|clean|cleaning|laundry|washing|tidy|hoover|bins?|cook|cooking|ironing|dishes)\b/i, "teal"],
+  [/\b(?:pay|bills?|bank|tax|rent|budget|invoice|insurance)\b/i, "yellow"]
+];
+function autoColor(title) {
+  const suits = SUITS.find(([words]) => words.test(title));
+  if (suits) return suits[1];
+  let n = 0;
+  for (const c of title.trim().toLowerCase()) n = n * 31 + c.codePointAt(0) >>> 0;
+  return COLOR_NAMES[((n ^ n >>> 15) >>> 0) % COLOR_NAMES.length];
+}
+var colorOf = (x) => isColor(x.color) ? x.color : autoColor(x.title);
+
 // src/lib/schedule.ts
 var DAY = 1440;
 var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -69,14 +101,14 @@ function timesOn(key, routines, events, all, tasks) {
   return [
     ...routines.flatMap((r) => {
       const on = routineOn(r, key, changes);
-      return on ? [{ key: `${r.id}:${key}`, kind: "routine", id: r.id, title: r.title, date: key, ...span(on.from, on.to) }] : [];
+      return on ? [{ key: `${r.id}:${key}`, kind: "routine", id: r.id, title: r.title, color: colorOf(r), date: key, ...span(on.from, on.to) }] : [];
     }),
-    ...changes.flatMap((c) => c.extra.flatMap((x, i) => x.days.includes(day) ? [{ key: `${c.id}:${i}:${key}`, kind: "temporary", id: c.id, title: x.title, date: key, ...span(x.start, x.end) }] : [])),
+    ...changes.flatMap((c) => c.extra.flatMap((x, i) => x.days.includes(day) ? [{ key: `${c.id}:${i}:${key}`, kind: "temporary", id: c.id, title: x.title, color: "yellow", date: key, ...span(x.start, x.end) }] : [])),
     ...events.flatMap(
-      (e) => e.date === key && e.start_time && e.end_time ? [{ key: e.id, kind: "event", id: e.id, title: e.title, date: key, ...span(e.start_time, e.end_time) }] : []
+      (e) => e.date === key && e.start_time && e.end_time ? [{ key: e.id, kind: "event", id: e.id, title: e.title, color: colorOf(e), date: key, ...span(e.start_time, e.end_time) }] : []
     ),
     // A finished to-do gives its time back.
-    ...tasks.flatMap((t) => (t.done_at ? [] : t.slots ?? []).flatMap((s, i) => s.date === key ? [{ key: `${t.id}:${i}`, kind: "task", id: t.id, title: t.title, date: key, ...span(s.start, s.end) }] : []))
+    ...tasks.flatMap((t) => (t.done_at ? [] : t.slots ?? []).flatMap((s, i) => s.date === key ? [{ key: `${t.id}:${i}`, kind: "task", id: t.id, title: t.title, color: colorOf(t), date: key, ...span(s.start, s.end) }] : []))
   ];
 }
 function blocksFor(key, range, routines, events, changes = [], tasks = []) {

@@ -49,7 +49,7 @@ export function World({ page, stop, sky, minutes, today, children }: {
       const goal = at * 260;
       const moving = Math.abs(goal - camera) > 0.5;
       // Twelve frames a second suits the pixels and spares the battery. Movement gets every frame.
-      const key = `${viewed}|${el.clientWidth}|${el.clientHeight}|${goal}|${choice}|${now}|${blooms.length}|${plots.length}|${outside?.fetched}`;
+      const key = `${viewed}|${el.clientWidth}|${el.clientHeight}|${goal}|${choice}|${now}|${blooms.length}|${plots.map((p) => p.color).join()}|${outside?.fetched}`;
       if (calm.matches ? key === drawn : !moving && key === drawn && ms - last < 80 && !voice) return;
       const box = el.getBoundingClientRect();
       if (box.bottom < 0 || !box.width) return;

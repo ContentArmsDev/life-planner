@@ -2,8 +2,8 @@ import { addDays, DAY_NAMES, weekday } from './schedule';
 
 /** Keeps what Clawd says in step with what was really done. */
 
-const DID = 'added|moved|put|scheduled|rescheduled|booked|set|planned|created|changed|updated|deleted|removed|cancell?ed|marked|ticked|swapped|switched|blocked|saved|cleared|arranged|rearranged|reorganised|reorganized|slotted|shifted|noted|reserved|remembered|made|pencilled|penciled|logged|fitted|squeezed';
-const DO = 'add|move|put|schedule|reschedule|book|set|plan|create|change|update|delete|remove|cancel|mark|tick|swap|switch|block|save|clear|arrange|rearrange|reorganise|reorganize|slot|shift|note|reserve|remember|pencil|log|fit|squeeze';
+const DID = 'added|moved|put|scheduled|rescheduled|booked|set|planned|created|changed|updated|deleted|removed|cancell?ed|marked|ticked|swapped|switched|blocked|saved|cleared|arranged|rearranged|reorganised|reorganized|slotted|shifted|noted|reserved|remembered|made|pencilled|penciled|logged|fitted|squeezed|colou?red|turned';
+const DO = 'add|move|put|schedule|reschedule|book|set|plan|create|change|update|delete|remove|cancel|mark|tick|swap|switch|block|save|clear|arrange|rearrange|reorganise|reorganize|slot|shift|note|reserve|remember|pencil|log|fit|squeeze|colou?r|turn|make (?:it|that|them|your|all)';
 const DONE = new RegExp(`\\bI(?:['’]ve| have)?(?: just| now| already| also| gone ahead and)* (?:${DID})\\b|\\b(?:is|are|has been|have been) now (?:${DID})\\b|\\b(?:has|have) been (?:${DID})\\b|^(?:Done|All done|All set|Sorted|Added|Moved|Scheduled|Booked|Updated|Deleted|Cancelled|Removed)\\b`, 'i');
 const WILL = new RegExp(`\\bI(?:['’]ll| will|['’]m going to| am going to)(?: just| now| also| go ahead and)* (?:${DO})\\b|\\bI(?:['’]m| am)(?: just| now)* (?:adding|moving|scheduling|booking|planning|updating|deleting|cancelling|removing|swapping)\\b|\\blet me (?:${DO})\\b`, 'i');
 /** "Tell me when and I'll add it" is an offer, not a promise. */
@@ -21,7 +21,7 @@ export const pretends = (reply: string, kind: 'any' | 'promise' = 'any') =>
 export const honest = (say: string) => sentences(say.trim()).filter((s) => !claims(s) && !promises(s)).join(' ');
 
 const PAST: Record<string, string> = {
-  Add: 'added', Update: 'updated', Move: 'moved', Plan: 'planned', Mark: 'marked', Finish: 'finished', Skip: 'skipped', Delete: 'deleted', Change: 'changed',
+  Add: 'added', Update: 'updated', Move: 'moved', Plan: 'planned', Mark: 'marked', Finish: 'finished', Skip: 'skipped', Delete: 'deleted', Change: 'changed', Colour: 'coloured',
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

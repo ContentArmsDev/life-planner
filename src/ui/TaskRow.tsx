@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { describeSlot, isPast, nextSlot, wasMissed } from '../lib/arrange';
+import { colorOf } from '../lib/colors';
 import { usePlanner } from '../lib/planner';
 import { describeDateInline, formatLength } from '../lib/schedule';
 import type { Task } from '../lib/types';
@@ -33,7 +34,7 @@ export function TaskRow({ task, showProject = true }: { task: Task; showProject?
         onChange={(e) => setDone(e.target)}
       />
       <button type="button" className="task-body" onClick={() => setEditing(true)}>
-        <span className="task-title">{task.title}</span>
+        <span className="task-title"><i className={`swatch c-${colorOf(task)}`} />{task.title}</span>
         <span className="task-meta">
           {task.due_date && <span className={late ? 'late' : ''}>{late ? `Was due ${describeDateInline(task.due_date, today)}` : `Due ${describeDateInline(task.due_date, today)}`}{task.due_time && ` by ${task.due_time.slice(0, 5)}`}</span>}
           {planned && <span className="planned">Planned {describeSlot(planned, today).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}{more > 0 && `, and ${more} more`}</span>}

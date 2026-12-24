@@ -284,3 +284,15 @@ it('tells the truth when saving fails', async () => {
   expect(await t.run()).toBe('One change couldn’t be saved, so that hasn’t happened. Check the connection and try again.');
   expect(t.changes).toEqual([]);
 });
+
+it('changes a colour and nothing else, and leaves it out otherwise', async () => {
+  const t = setup([plan([{ action: 'update', kind: 'event', ref: 'e1', color: 'green' }, { action: 'update', kind: 'routine', ref: 'r1', color: 'purple' }, { action: 'update', kind: 'task', ref: 't1', color: 'red' }]), plan([{ action: 'add', kind: 'event', title: 'Tea', date: '2026-12-26', start: '10:00', end: '11:00' }]), plan([{ action: 'update', kind: 'event', ref: 'e1', color: 'beige' }]), { content: 'I only have eight colours.' }]);
+  t.world.data.events = [{ id: 'E', title: 'Dog walk', date: '2026-12-26', end_date: null, start_time: '14:00:00', end_time: '15:00:00' }];
+  expect(await t.run()).toBe('I’ve coloured “Dog walk” green. I’ve coloured “Work” purple. I’ve coloured “Buy wood” red.');
+  await t.run();
+  expect(t.world.data.events.map((e) => ('color' in e ? e.color : 'none'))).toEqual(['green', 'none']);
+  await t.run();
+  expect(t.sent.at(-1)!.at(-1)!.content).toContain('color must be one of');
+  await t.changes[0]!.undo();
+  expect(t.world.data.events.find((e) => e.id === 'E')!.color ?? null).toBeNull();
+});

@@ -1,6 +1,7 @@
 import {
   clashes, describeSlot, findOptions, isPast, makeWay, needsTime, nextSlot, placeAll, placeTask, rethink, slotLength, wasMissed, type Plan, type Wish,
 } from './arrange';
+import { COLOR_NAMES, colorOf, isColor } from './colors';
 import { honest, note, pretends, recentChanges, tellAll, forget } from './honest';
 import {
   addDays, allDayOn, awakeWindow, blocksFor, byUrgency, DAY_NAMES, formatMinutes, freeGaps, fromDateKey, toDateKey, toMinutes, weekday,
@@ -120,6 +121,7 @@ export const TOOLS = [
                 wake: text('HH:MM. Temporary or sleep'),
                 bedtime: text('HH:MM. Temporary or sleep'),
                 priority: { type: 'string', enum: ['high', 'medium', 'low'] },
+                color: { type: 'string', enum: [...COLOR_NAMES, 'auto'], description: 'Task, event or routine. Only if they ask for a colour: every new thing gets a fitting one by itself.' },
                 notes: { type: 'string' },
                 done: { type: 'boolean', description: 'Task or project finished' },
                 all: { type: 'boolean', description: 'Replan only: also rethink tasks that already have a time' },
@@ -601,6 +603,10 @@ function prepareRow(args: Args, data: Data, profile: Profile, refs: Refs): Step 
   if (args.date && !validDate(args.date)) return 'date must be a real date as YYYY-MM-DD.';
   if (args.end_date && !validDate(args.end_date)) return 'end_date must be a real date as YYYY-MM-DD.';
   for (const k of ['start', 'end', 'due_time']) if (args[k] && !validTime(args[k])) return `${k} must be HH:MM.`;
+  if (args.color !== undefined && args.color !== 'auto' && !isColor(args.color)) return `color must be one of ${COLOR_NAMES.join(', ')} or auto.`;
+  // Left out when nothing was chosen, so that saving works before the colours SQL file has been run.
+  const old = before as { color?: string | null } | null;
+  const color = args.color === undefined || (args.color === 'auto' && !old?.color) ? {} : { color: args.color === 'auto' ? null : args.color as string };
   const now = new Date().toISOString();
   const common = {
     ...(title && { title }),
@@ -623,7 +629,7 @@ function prepareRow(args: Args, data: Data, profile: Profile, refs: Refs): Step 
     if (args.minutes !== undefined && args.minutes !== null && !(Number.isInteger(args.minutes) && Number(args.minutes) > 0 && Number(args.minutes) <= 1440)) return 'minutes must be a whole number from 1 to 1440.';
     after = {
       ...((before as Task) ?? { id: crypto.randomUUID(), title, notes: '', priority: 'medium', due_date: null, minutes: null, done_at: null, created_at: now, due_time: null, slots: [] }),
-      ...common, project_id: project,
+      ...common, ...color, project_id: project,
       ...(args.due_time !== undefined && { due_time: (args.due_time as string) || null }),
       ...(args.minutes !== undefined && { minutes: args.minutes as number | null }),
       ...(typeof args.done === 'boolean' && { done_at: args.done ? now : null }),
@@ -644,6 +650,7 @@ function prepareRow(args: Args, data: Data, profile: Profile, refs: Refs): Step 
     if (!start_time || !end_time || start_time.slice(0, 5) === end_time.slice(0, 5)) return 'A routine needs different start and end times.';
     const skipped = old?.skip_dates ?? [];
     after = {
+      ...old, ...color,
       id: old?.id ?? crypto.randomUUID(), title: title || old!.title, days, start_time, end_time,
       skip_dates: args.skip_date ? [...new Set([...skipped, args.skip_date as string])] : skipped,
     };
@@ -659,7 +666,7 @@ function prepareRow(args: Args, data: Data, profile: Profile, refs: Refs): Step 
     const length = old?.end_date ? Math.round((fromDateKey(old.end_date).getTime() - fromDateKey(old.date).getTime()) / 86_400_000) : 0;
     const end_date = start_time ? null : (args.end_date as string) || (length ? addDays(date, length) : null);
     if (end_date && end_date < date) return 'end_date is before date.';
-    after = { id: old?.id ?? crypto.randomUUID(), title: title || old!.title, date, end_date, start_time, end_time };
+    after = { ...old, ...color, id: old?.id ?? crypto.randomUUID(), title: title || old!.title, date, end_date, start_time, end_time };
   }
 
   return { permission: adding ? 'add' : 'change', kind, before, after, label: describeStep(kind, before, after) };
@@ -668,6 +675,8 @@ function prepareRow(args: Args, data: Data, profile: Profile, refs: Refs): Step 
 function describeStep(kind: RowKind, before: Row | null, after: Row): string {
   if ('text' in after) return `${before ? 'Update what I remember to' : 'Remember'} “${after.text}”`;
   const word = kind === 'routine' ? 'weekly activity' : kind;
+  const paint = (r: Row) => ('color' in r ? r.color ?? null : null);
+  if (before && paint(before) !== paint(after) && JSON.stringify({ ...before, color: 0 }) === JSON.stringify({ ...after, color: 0 })) return `Colour “${after.title}” ${colorOf(after)}`;
   if (kind === 'task' && (after as Task).done_at && before && !(before as Task).done_at) return `Mark “${after.title}” as done`;
   if (kind === 'project' && (after as Project).status === 'done' && (before as Project | null)?.status === 'active') return `Finish project “${after.title}”`;
   const day = shortDay;

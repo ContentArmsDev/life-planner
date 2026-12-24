@@ -33,6 +33,8 @@ export interface Task {
   /** Both are missing until the planned tasks SQL file has been run. */
   due_time?: string | null;
   slots?: Slot[];
+  /** Missing or null when the app picks one from the title. */
+  color?: string | null;
 }
 
 /** Something that happens at the same time every week. */
@@ -45,6 +47,8 @@ export interface Routine {
   /** An end at or before the start means the next day. */
   end_time: string;
   skip_dates: string[];
+  /** Missing or null when the app picks one from the title. */
+  color?: string | null;
 }
 
 /** A one-off. All-day events have no times and may span several dates. */
@@ -55,6 +59,8 @@ export interface OneOff {
   end_date: string | null;
   start_time: string | null;
   end_time: string | null;
+  /** Missing or null when the app picks one from the title. */
+  color?: string | null;
 }
 
 export interface Fact {

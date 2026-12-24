@@ -84,7 +84,7 @@ export function Walk({ sun, awake, blocks, gaps, blooms, now, mood, onOpen, onVi
       <div className="walk-track" style={{ width: `calc(${px(awake.end)}px + 100cqw)` }}>
         {signs.map(({ b, x, level }) => (
           <button
-            key={b.key} type="button" className={`sign ${b.kind} level-${level} ${b.end <= now ? 'gone' : ''}`} style={{ left: `calc(50cqw + ${x}px)` }}
+            key={b.key} type="button" className={`sign ${b.kind} c-${b.color} level-${level} ${b.end <= now ? 'gone' : ''}`} style={{ left: `calc(50cqw + ${x}px)` }}
             onClick={() => { if (!drag.current?.moved) onOpen(b); }}
           >
             <span>{b.title}</span><small>{formatMinutes(b.start)} to {formatMinutes(b.end)}</small>

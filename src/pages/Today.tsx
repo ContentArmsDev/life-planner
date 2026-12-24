@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { needsTime, placeAll } from '../lib/arrange';
+import { colorOf } from '../lib/colors';
 import { usePlanner } from '../lib/planner';
 import type { Bloom } from '../lib/scene';
 import { useClawdMood } from '../lib/clawd';
@@ -107,7 +108,7 @@ export function Today() {
         <div>
           <h1>{greeting(minutes, profile.name)}</h1>
           <p>{fromDateKey(today).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. {status}</p>
-          {allDay.map((e) => <p key={e.id} className="all-day">Today: {e.title}</p>)}
+          {allDay.map((e) => <p key={e.id} className={`all-day c-${colorOf(e)}`}>Today: {e.title}</p>)}
           {changesOn(today, profile.changes).map((c) => <p key={c.id} className="all-day temporary">{c.title}{c.to ? `, until ${describeDateInline(c.to, today)}` : ''}</p>)}
           <SkyOffer />
         </div>

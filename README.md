@@ -70,6 +70,8 @@ Add the site's address in Supabase's **Authentication** URL settings too. Keep n
 
 Give a to-do a due date and a length, or tell Clawd both, and it gets the best free time before it is due. Long ones are split into sittings, and less urgent ones move aside when there is no other room. A time you choose yourself is never moved. This needs `supabase/migrations/20261224100000_planned_tasks.sql`, run once in Supabase's SQL Editor. The rules are in `src/lib/arrange.ts`.
 
+Everything gets a colour that suits its name. Pick another one when you edit it, or ask Clawd. Picking one needs `supabase/migrations/20261224113000_colours.sql`.
+
 What Clawd says it changed comes from what was really saved, not from the language model. The conversation is wiped after ten minutes without a message. Things Clawd has remembered about you stay.
 
 ## Changes to your routine

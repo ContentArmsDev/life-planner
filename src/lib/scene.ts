@@ -1,3 +1,4 @@
+import { COLORS, type Color } from './colors';
 /** Draws the world behind every page: sky, hills, meadow and the things growing in it. All sizes are in art pixels. */
 
 type RGB = [number, number, number];
@@ -163,7 +164,7 @@ export function drawPlant(ctx: Ctx, seed: string, x: number, y: number, steps: n
   else stamp(['a..a', 'baab', '.bb.'], cx - 1, y - tall - 2);
 }
 
-export interface Plot { start: number; end: number; kind: 'routine' | 'event' | 'temporary' | 'task' }
+export interface Plot { start: number; end: number; color: Color }
 export interface Bloom { id: string; at: number; since: number }
 
 export interface Scene {
@@ -189,7 +190,6 @@ export interface Scene {
   voice: number;
 }
 
-export const PLOT = { routine: '#4f9fe8', event: '#f2689f', temporary: '#f0b429', task: '#7fd07a' };
 
 export function drawScene(ctx: Ctx, w: number, h: number, s: Scene) {
   const { weather } = s;
@@ -310,7 +310,7 @@ export function drawScene(ctx: Ctx, w: number, h: number, s: Scene) {
       const x0 = Math.round(place(p.start));
       const x1 = Math.round(place(p.end));
       if (x1 < 0 || x0 > w) continue;
-      const color = css(mix(rgb(PLOT[p.kind]), [10, 12, 40], 0.35 * dark));
+      const color = css(mix(rgb(COLORS[p.color].ground), [10, 12, 40], 0.35 * dark));
       dot(ctx, x0, g, x1 - x0, 5, color);
       for (let x = Math.max(x0, 0); x < Math.min(x1, w); x++) if ((x - x0) % 6 === 3) dot(ctx, x, g + 2, 2, 1, 'rgb(255 255 255 / .35)');
       dot(ctx, x0, g - 24, 1, 24, shade('#f3ead2'));

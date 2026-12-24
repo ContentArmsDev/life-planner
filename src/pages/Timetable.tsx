@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { colorOf } from '../lib/colors';
 import { usePlanner } from '../lib/planner';
 import { skyGradient } from '../lib/scene';
 import {
@@ -67,7 +68,7 @@ export function Timetable() {
             {shown.map(({ date, awake, allDay, blocks, strips }) => {
               const picked = date === day;
               const items = [
-                ...blocks.map((b) => ({ at: b.start, node: <button key={b.key} type="button" className={`item ${b.kind}`} onClick={() => setOpen(b)}>{b.title}<small>{formatMinutes(b.start)} to {formatMinutes(b.end)}</small></button> })),
+                ...blocks.map((b) => ({ at: b.start, node: <button key={b.key} type="button" className={`item ${b.kind} c-${b.color}`} onClick={() => setOpen(b)}>{b.title}<small>{formatMinutes(b.start)} to {formatMinutes(b.end)}</small></button> })),
                 ...freeGaps(awake, blocks).map((g) => ({ at: g.start, node: <span key={g.start} className="item gap">{formatLength(g.end - g.start)} free<small>from {formatMinutes(g.start)}</small></span> })),
               ].sort((a, b) => a.at - b.at);
               return (
@@ -81,7 +82,7 @@ export function Timetable() {
                     <div className="plans">
                       {strips.map((b) => (
                         <button
-                          key={b.key} type="button" className={`slot ${b.kind} ${b.lanes > 1 ? 'shared' : ''}`} title={`${b.title}, ${formatMinutes(b.start)} to ${formatMinutes(b.end)}`}
+                          key={b.key} type="button" className={`slot ${b.kind} c-${b.color} ${b.lanes > 1 ? 'shared' : ''}`} title={`${b.title}, ${formatMinutes(b.start)} to ${formatMinutes(b.end)}`}
                           onClick={(e) => { e.stopPropagation(); setOpen(b); }}
                           style={{ left: pct(b.start), width: `calc(${pct(b.end)} - ${pct(b.start)})`, top: `${8 + (b.lane / b.lanes) * 80}%`, height: `calc(${80 / b.lanes}% - ${b.lanes > 1 ? 4 : 0}px)` }}
                         ><span>{b.title}</span></button>
@@ -92,7 +93,7 @@ export function Timetable() {
                   </div>
                   {picked && (
                     <div className="day-items">
-                      {allDay.map((e) => <button key={e.id} type="button" className="item event" onClick={() => setEvent(e)}>{e.title}<small>All day</small></button>)}
+                      {allDay.map((e) => <button key={e.id} type="button" className={`item event c-${colorOf(e)}`} onClick={() => setEvent(e)}>{e.title}<small>All day</small></button>)}
                       {items.map((i) => i.node)}
                     </div>
                   )}

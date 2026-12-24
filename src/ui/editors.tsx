@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { clashes, nextSlot, placeTask } from '../lib/arrange';
+import { autoColor, COLOR_NAMES, COLORS, isColor, type Color } from '../lib/colors';
 import { usePlanner } from '../lib/planner';
 import { changesOn, DAY_NAMES, describeDateInline, formatMinutes, toMinutes } from '../lib/schedule';
 import type { OneOff, Priority, Project, Routine, Task } from '../lib/types';
@@ -16,6 +17,19 @@ function PriorityField({ value, onChange }: { value: Priority; onChange(p: Prior
         <option value="low">Low</option>
       </select>
     </Field>
+  );
+}
+
+function ColorField({ row, set }: { row: { title: string; color?: string | null }; set(color: Color | null): void }) {
+  const chosen = isColor(row.color) ? row.color : null;
+  return (
+    <fieldset className="colors">
+      <legend>Colour</legend>
+      <label className="auto"><input type="radio" name="color" checked={!chosen} onChange={() => set(null)} /><span className={`c-${autoColor(row.title)}`}>Clawd picks</span></label>
+      {COLOR_NAMES.map((c) => (
+        <label key={c} title={COLORS[c].name}><input type="radio" name="color" aria-label={COLORS[c].name} checked={chosen === c} onChange={() => set(c)} /><span className={`c-${c}`} /></label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -90,6 +104,7 @@ export function TaskEditor({ task, onClose }: { task: Draft<Task>; onClose(): vo
           <Field label="Starts"><input type="time" value={own.start.slice(0, 5)} onChange={(e) => setOwn({ ...own, start: e.target.value })} /></Field>
         </div>
       )}
+      <ColorField row={t} set={(color) => set({ ...t, color })} />
       <Field label="Notes"><textarea rows={3} value={t.notes} onChange={(e) => set({ ...t, notes: e.target.value })} /></Field>
     </Dialog>
   );
@@ -170,6 +185,7 @@ export function RoutineEditor({ routine, date, onClose }: { routine: Draft<Routi
           <input type="time" value={r.end_time.slice(0, 5)} onChange={(e) => set({ ...r, end_time: e.target.value })} />
         </Field>
       </div>
+      <ColorField row={r} set={(color) => set({ ...r, color })} />
       {r.skip_dates.filter((d) => d >= today).sort().map((d) => (
         <p key={d} className="skipped">
           Skipped on {describeDateInline(d, today)}
@@ -220,6 +236,7 @@ export function EventEditor({ event, onClose }: { event: Draft<OneOff>; onClose(
           </>
         )}
       </div>
+      <ColorField row={e} set={(color) => set({ ...e, color })} />
     </Dialog>
   );
 }

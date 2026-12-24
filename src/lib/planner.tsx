@@ -30,7 +30,7 @@ export function usePlanner(): Planner {
 
 const FAILED = 'That change was not saved. Check your connection and try again.';
 
-const outOfDate = (table: TableName) => `That needs a small database update first. Run supabase/migrations/${table === 'tasks' ? '20261224100000_planned_tasks' : '20261223160000_routine_changes'}.sql in Supabase’s SQL Editor, then try again.`;
+const outOfDate = (table: TableName, what = '') => `That needs a small database update first. Run supabase/migrations/${/'color'/.test(what) ? '20261224113000_colours' : table === 'tasks' ? '20261224100000_planned_tasks' : '20261223160000_routine_changes'}.sql in Supabase’s SQL Editor, then try again.`;
 
 export function PlannerProvider({ store, userId, loading, children }: {
   store: Store; userId: string; loading: ReactNode; children: ReactNode;
@@ -85,7 +85,7 @@ export function PlannerProvider({ store, userId, loading, children }: {
     } catch (e) {
       ok = false;
       // "No such column": the site is newer than the database.
-      setError((e as { code?: string } | null)?.code === 'PGRST204' ? outOfDate(table) : FAILED);
+      setError((e as { code?: string } | null)?.code === 'PGRST204' ? outOfDate(table, String((e as { message?: string }).message)) : FAILED);
     }
     pending.current--;
     if (!ok) await reload();

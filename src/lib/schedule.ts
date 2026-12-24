@@ -1,3 +1,4 @@
+import { colorOf, type Color } from './colors';
 import type { OneOff, Priority, Profile, Project, Routine, RoutineChange, Task } from './types';
 
 export const DAY = 1440;
@@ -10,6 +11,7 @@ export interface Block {
   kind: 'routine' | 'event' | 'temporary' | 'task';
   id: string;
   title: string;
+  color: Color;
   /** The date the item belongs to, which differs from the shown day after midnight. */
   date: string;
   start: number;
@@ -107,20 +109,20 @@ function timesOn(key: string, routines: Routine[], events: OneOff[], all: Routin
   return [
     ...routines.flatMap((r) => {
       const on = routineOn(r, key, changes);
-      return on ? [{ key: `${r.id}:${key}`, kind: 'routine' as const, id: r.id, title: r.title, date: key, ...span(on.from, on.to) }] : [];
+      return on ? [{ key: `${r.id}:${key}`, kind: 'routine' as const, id: r.id, title: r.title, color: colorOf(r), date: key, ...span(on.from, on.to) }] : [];
     }),
     ...changes.flatMap((c) => c.extra.flatMap((x, i) =>
       x.days.includes(day)
-        ? [{ key: `${c.id}:${i}:${key}`, kind: 'temporary' as const, id: c.id, title: x.title, date: key, ...span(x.start, x.end) }]
+        ? [{ key: `${c.id}:${i}:${key}`, kind: 'temporary' as const, id: c.id, title: x.title, color: 'yellow' as const, date: key, ...span(x.start, x.end) }]
         : [])),
     ...events.flatMap((e) =>
       e.date === key && e.start_time && e.end_time
-        ? [{ key: e.id, kind: 'event' as const, id: e.id, title: e.title, date: key, ...span(e.start_time, e.end_time) }]
+        ? [{ key: e.id, kind: 'event' as const, id: e.id, title: e.title, color: colorOf(e), date: key, ...span(e.start_time, e.end_time) }]
         : [],
     ),
     // A finished to-do gives its time back.
     ...tasks.flatMap((t) => (t.done_at ? [] : t.slots ?? []).flatMap((s, i) =>
-      s.date === key ? [{ key: `${t.id}:${i}`, kind: 'task' as const, id: t.id, title: t.title, date: key, ...span(s.start, s.end) }] : [])),
+      s.date === key ? [{ key: `${t.id}:${i}`, kind: 'task' as const, id: t.id, title: t.title, color: colorOf(t), date: key, ...span(s.start, s.end) }] : [])),
   ];
 }
 
