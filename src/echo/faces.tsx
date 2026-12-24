@@ -38,7 +38,7 @@ export const shortTime = (minutes: number, hours24: boolean) => {
 export function useDay() {
   const { data, profile, today, minutes } = usePlanner();
   const awake = awakeWindow(profile, today);
-  const blocks = blocksFor(today, awake, data.routines, data.events, profile.changes);
+  const blocks = blocksFor(today, awake, data.routines, data.events, profile.changes, data.tasks);
   return { today, minutes, awake, blocks, next: blocks.find((b) => b.start > minutes), current: blocks.find((b) => b.start <= minutes && b.end > minutes), allDay: allDayOn(today, data.events) };
 }
 

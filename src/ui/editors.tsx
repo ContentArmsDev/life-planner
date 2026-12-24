@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { clashes, nextSlot, placeTask } from '../lib/arrange';
 import { usePlanner } from '../lib/planner';
-import { changesOn, DAY_NAMES, describeDateInline } from '../lib/schedule';
+import { changesOn, DAY_NAMES, describeDateInline, formatMinutes, toMinutes } from '../lib/schedule';
 import type { OneOff, Priority, Project, Routine, Task } from '../lib/types';
 import { Dialog, Field } from './Dialog';
 
@@ -19,11 +20,35 @@ function PriorityField({ value, onChange }: { value: Priority; onChange(p: Prior
 }
 
 export function TaskEditor({ task, onClose }: { task: Draft<Task>; onClose(): void }) {
-  const { data, save, remove } = usePlanner();
+  const { data, profile, today, minutes, save, remove } = usePlanner();
   const [t, set] = useState<Task>(() => ({
     id: crypto.randomUUID(), project_id: null, title: '', notes: '', priority: 'medium',
-    due_date: null, minutes: null, done_at: null, created_at: new Date().toISOString(), ...task,
+    due_date: null, minutes: null, done_at: null, created_at: new Date().toISOString(), due_time: null, slots: [], ...task,
   }));
+  const plan = { today, minutes, profile, routines: data.routines, events: data.events, tasks: data.tasks };
+  const next = nextSlot(t, plan);
+  const [when, setWhen] = useState<'clawd' | 'me' | 'none'>(next?.fixed ? 'me' : next || !task.id || t.slots?.length ? 'clawd' : 'none');
+  const [own, setOwn] = useState({ date: next?.date ?? t.due_date ?? today, start: next?.start ?? '' });
+
+  /** The to-do with its time, and any others that had to move for it. */
+  const planned = (row: Task): Task[] | string => {
+    if (row.done_at) return [row];
+    if (when === 'none') return [{ ...row, slots: [] }];
+    if (when === 'me') {
+      if (!own.date || !own.start) return 'Choose the day and time you want to do it.';
+      const start = own.start.slice(0, 5);
+      const slot = { date: own.date, start, end: formatMinutes(toMinutes(start) + (row.minutes ?? 30)), fixed: true as const };
+      const same = next?.date === slot.date && next.start === start;
+      const others = same ? [] : clashes(plan, slot, row.id);
+      if (others.length) return `That overlaps with ${others.map((b) => b.title).join(' and ')}.`;
+      return [{ ...row, slots: [slot] }];
+    }
+    // No length means there is nothing to fit in.
+    if (!row.minutes) return row.due_date || t.slots?.length ? 'Say how many minutes it takes, so that Clawd can find a time. Or choose “No set time”.' : [{ ...row, slots: [] }];
+    const kept = next && !next.fixed && row.minutes === task.minutes && row.due_date === task.due_date && (row.due_time ?? null) === (task.due_time ?? null);
+    if (kept) return [row];
+    return placeTask(plan, row) ?? 'There’s no free time for that before it’s due. Give it a later date or fewer minutes, or choose “No set time”.';
+  };
   return (
     <Dialog
       title={task.id ? 'Edit task' : 'Add a task'}
@@ -32,7 +57,9 @@ export function TaskEditor({ task, onClose }: { task: Draft<Task>; onClose(): vo
       onSave={() => {
         const title = t.title.trim();
         if (!title) return 'Give the task a name.';
-        void save('tasks', { ...t, title });
+        const rows = planned({ ...t, title });
+        if (typeof rows === 'string') return rows;
+        void save('tasks', ...rows);
       }}
       remove={task.id ? { label: 'Delete task', confirm: 'Delete this task? It cannot be brought back.', run: () => void remove('tasks', t.id) } : undefined}
     >
@@ -45,11 +72,24 @@ export function TaskEditor({ task, onClose }: { task: Draft<Task>; onClose(): vo
       </Field>
       <div className="row">
         <Field label="Due date"><input type="date" value={t.due_date ?? ''} onChange={(e) => set({ ...t, due_date: e.target.value || null })} /></Field>
+        <Field label="By (optional)"><input type="time" value={t.due_time?.slice(0, 5) ?? ''} onChange={(e) => set({ ...t, due_time: e.target.value || null })} /></Field>
         <PriorityField value={t.priority} onChange={(priority) => set({ ...t, priority })} />
         <Field label="Minutes needed">
           <input type="number" min={1} max={1440} step={1} value={t.minutes ?? ''} onChange={(e) => set({ ...t, minutes: e.target.valueAsNumber || null })} />
         </Field>
       </div>
+      <fieldset className="choice">
+        <legend>When to do it</legend>
+        {([['clawd', 'Clawd finds the best time'], ['me', 'I’ll choose'], ['none', 'No set time']] as const).map(([value, name]) => (
+          <label key={value} className="check"><input type="radio" name="when" checked={when === value} onChange={() => setWhen(value)} />{name}</label>
+        ))}
+      </fieldset>
+      {when === 'me' && (
+        <div className="row">
+          <Field label="Day"><input type="date" min={today} value={own.date} onChange={(e) => setOwn({ ...own, date: e.target.value })} /></Field>
+          <Field label="Starts"><input type="time" value={own.start.slice(0, 5)} onChange={(e) => setOwn({ ...own, start: e.target.value })} /></Field>
+        </div>
+      )}
       <Field label="Notes"><textarea rows={3} value={t.notes} onChange={(e) => set({ ...t, notes: e.target.value })} /></Field>
     </Dialog>
   );

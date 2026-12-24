@@ -13,7 +13,7 @@ export function NightFace({ wake }: { wake(): void }) {
   const { today, minutes, next } = useDay();
   const tomorrow = addDays(today, 1);
   // Once today is over, the next thing is tomorrow's first.
-  const later = next ?? blocksFor(tomorrow, awakeWindow(profile, tomorrow), data.routines, data.events, profile.changes).find((b) => b.start >= 0);
+  const later = next ?? blocksFor(tomorrow, awakeWindow(profile, tomorrow), data.routines, data.events, profile.changes, data.tasks).find((b) => b.start >= 0);
   const weather = weatherWords(sky, today, minutes);
   return (
     <button type="button" className="night" aria-label="Wake the screen" onClick={wake}>

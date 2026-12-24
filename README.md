@@ -66,6 +66,12 @@ The site goes live on GitHub Pages each time the `main` branch changes. The repo
 
 Add the site's address in Supabase's **Authentication** URL settings too. Keep new sign-ups turned off there, because anyone with an account could use up your Groq limit.
 
+### To-dos that plan themselves
+
+Give a to-do a due date and a length, or tell Clawd both, and it gets the best free time before it is due. Long ones are split into sittings, and less urgent ones move aside when there is no other room. A time you choose yourself is never moved. This needs `supabase/migrations/20261224100000_planned_tasks.sql`, run once in Supabase's SQL Editor. The rules are in `src/lib/arrange.ts`.
+
+What Clawd says it changed comes from what was really saved, not from the language model. The conversation is wiped after ten minutes without a message. Things Clawd has remembered about you stay.
+
 ## Changes to your routine
 
 Tell Clawd, or use **Week > My routine is changing**, when your normal weeks don't hold: a holiday, other hours, exams. Everything goes back to normal after the last day. If you set up email before this was added, deploy the `mail` function again so the daily itinerary knows about these changes too.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { runAgent } from '../lib/agent';
+import { clearChanges, isOver } from '../lib/honest';
 import { AgentError, askGroq, transcribe } from '../lib/groq';
 import { allowSound, useVoice } from '../lib/natural';
 import { usePlanner } from '../lib/planner';
@@ -166,12 +167,17 @@ export function useAssistant(db: SupabaseClient | null, around: Around) {
     const q = quick(text, { ringing: clockwork().ringing !== null, browser: browserOpen.current });
     if (q) return doQuick(q);
     if (!db) return 'Sign in first, so that I can think.';
-    const { today, minutes, data, save, remove, profile } = latest.current;
+    const before = latest.current.data.messages;
+    // The plan as it is now, in case it was changed on another screen.
+    const { data, profile, today, minutes } = await latest.current.latest();
+    latest.current = { ...latest.current, data, profile };
+    const { save, remove } = latest.current;
     const add = (role: Message['role'], words: string) => latest.current.save('messages', { id: crypto.randomUUID(), role, text: words, created_at: new Date().toISOString() });
-    const history = withoutSpotifyTrouble([...data.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    const history = isOver(before) ? [] : withoutSpotifyTrouble([...data.messages].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    if (isOver(before)) { clearChanges(); void latest.current.forgetChat(); }
     void add('user', text);
     const answer = await runAgent({
-      plan: { profile: () => latest.current.profile ?? profile, today, minutes, data, save, remove }, history, text,
+      plan: { profile: () => latest.current.profile, today, minutes, data, save, remove }, history, text,
       ask: (m, tools) => askGroq(db, m, tools),
       approve: (labels) => approve(labels, mine),
       onChange: () => { if (mine === turn.current) setOutcome('made'); },

@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { runAgent, TOOLS, type Change, type ChatMessage } from '../src/lib/agent';
+import { clearChanges } from '../src/lib/honest';
 import { defaultProfile, emptyData, type Data, type Message, type Permissions, type TableName } from '../src/lib/types';
+
+beforeEach(clearChanges);
 
 // 2026-12-23 is a Wednesday. `answers` are the model's replies in order; the plan is a real in-memory one.
 function setup(answers: Partial<ChatMessage>[], permissions: Partial<Permissions> = {}, yes = true) {
@@ -17,10 +20,11 @@ function setup(answers: Partial<ChatMessage>[], permissions: Partial<Permissions
     world.data = { ...world.data, [table]: [...kept, ...rows] } as Data;
   };
   world.data.profiles = [{ ...defaultProfile('me'), permissions: { ...defaultProfile('me').permissions, ...permissions } }];
+  let broken = false;
   const run = (text = 'hi', history: Message[] = []) => runAgent({
     plan: {
       data: world.data, profile: () => world.data.profiles[0]!, today: '2026-12-23', minutes: 760,
-      save: async (table, ...rows) => { put(table, rows); return true; },
+      save: async (table, ...rows) => { if (broken) return false; put(table, rows); return true; },
       remove: async (table, id) => {
         world.data = { ...world.data, [table]: (world.data[table] as { id: string }[]).filter((r) => r.id !== id) } as Data;
         if (table === 'projects') world.data.tasks = world.data.tasks.filter((t) => t.project_id !== id);
@@ -32,10 +36,10 @@ function setup(answers: Partial<ChatMessage>[], permissions: Partial<Permissions
     approve: async (labels) => { asked.push(labels); return yes; },
     onChange: (c) => changes.push(c),
   });
-  return { world, asked, sent, changes, run };
+  return { world, asked, sent, changes, run, fail: () => { broken = true; } };
 }
-const plan = (changes: object[], reply = 'All done.') =>
-  ({ tool_calls: [{ id: 'c', type: 'function' as const, function: { name: 'change_plan', arguments: JSON.stringify({ changes, reply }) } }] });
+const plan = (changes: object[], say = '') =>
+  ({ tool_calls: [{ id: 'c', type: 'function' as const, function: { name: 'change_plan', arguments: JSON.stringify({ changes, say }) } }] });
 
 it('tells the model about the day, using short names', async () => {
   const t = setup([{ content: 'Hello.' }]);
@@ -51,12 +55,12 @@ it('makes linked changes and replies in a single request', async () => {
     { action: 'add', kind: 'task', title: 'Dig', project: 'garden', date: '2026-12-24', minutes: 30 },
     { action: 'update', kind: 'task', ref: 't1', done: true },
   ])]);
-  expect(await t.run()).toBe('All done.');
+  expect(await t.run()).toBe('I’ve added “Garden”. I’ve added “Dig”, due tomorrow, planned for today, 17:15 to 17:45. I’ve marked “Buy wood” as done.');
   expect(t.sent).toHaveLength(1);
   const garden = t.world.data.projects.find((p) => p.title === 'Garden')!;
   expect(t.world.data.tasks.find((x) => x.title === 'Dig')).toMatchObject({ project_id: garden.id, due_date: '2026-12-24', minutes: 30 });
   expect(t.world.data.tasks.find((x) => x.id === 'T')!.done_at).toBeTruthy();
-  expect(t.changes.map((c) => c.label)).toEqual(['Add project “Garden”', 'Add task “Dig”, due Thu 24 Dec', 'Mark “Buy wood” as done']);
+  expect(t.changes.map((c) => c.label)).toEqual(['Add project “Garden”', 'Add task “Dig”, due Thu 24 Dec, planned for Wed 23 Dec, 17:15 to 17:45', 'Mark “Buy wood” as done']);
 });
 
 it('asks before deleting, and undo brings back a project with its steps', async () => {
@@ -69,9 +73,9 @@ it('asks before deleting, and undo brings back a project with its steps', async 
   expect(t.world.data.tasks.map((x) => x.id)).toEqual(['T']);
 });
 
-it('changes nothing after a no, and lets the model answer', async () => {
-  const t = setup([plan([{ action: 'delete', kind: 'task', ref: 't1' }], 'Deleted!'), { content: 'OK, I left it.' }], {}, false);
-  expect(await t.run()).toBe('OK, I left it.');
+it('changes nothing after a no, and says so itself', async () => {
+  const t = setup([plan([{ action: 'delete', kind: 'task', ref: 't1' }], 'Deleted!')], {}, false);
+  expect(await t.run()).toBe('Okay, I’ve left everything as it was.');
   expect(t.world.data.tasks).toHaveLength(1);
 });
 
@@ -126,6 +130,7 @@ it('fits a full plan inside Groq’s free limit of 8,000 tokens a minute', async
   await t.run();
   // About four characters to a token. Facts and the conversation can fill 2,500 more, and the answer 2,000.
   const size = (t.sent[0]![0]!.content!.length + JSON.stringify(TOOLS).length) / 4;
+  console.log('SIZE', size, JSON.stringify(TOOLS).length/4, t.sent[0]![0]!.content!.indexOf('Now: ')/4);
   expect(size).toBeLessThan(5000);
 });
 
@@ -190,6 +195,92 @@ it('remembers dated facts, and keeps a long conversation within its room', async
   await t.run('hello', Array.from({ length: 40 }, (_, i) => ({ id: `${i}`, role: i % 2 ? 'assistant' as const : 'user' as const, text: `${i} ${'x'.repeat(396)}`, created_at: `${i}` })));
   expect(t.sent[0]![0]!.content).toContain('f1 (2026-12-20) Has a driving test on 4 January');
   const talk = t.sent[0]!.slice(1);
-  expect(talk).toHaveLength(13);
+  expect(talk).toHaveLength(11);
   expect(talk.at(-2)!.content).toMatch(/^39 /);
+});
+
+const task = (t: ReturnType<typeof setup>, title: string) => t.world.data.tasks.find((x) => x.title === title)!;
+
+it('plans a to-do before its deadline and says when, whatever the model claims', async () => {
+  const t = setup([plan([{ action: 'add', kind: 'task', title: 'Essay', date: '2026-12-26', minutes: 120 }], 'I’ve put it on Friday at 9. Good luck with it!')]);
+  expect(await t.run()).toBe('I’ve added “Essay”, due Saturday, planned for today, 17:15 to 19:15. Good luck with it!');
+  expect(task(t, 'Essay').slots).toEqual([{ date: '2026-12-23', start: '17:15', end: '19:15' }]);
+  await t.run();
+  expect(t.sent[1]![0]!.content).toContain('17:15-19:15 Essay [t');
+  expect(t.sent[1]![0]!.content).toContain('Changes you really made in this conversation: Add task “Essay”');
+});
+
+it('keeps to the time or day the user names, and leaves shopping without one', async () => {
+  const t = setup([plan([
+    { action: 'add', kind: 'task', title: 'Ring Sam', do_on: '2026-12-26', start: '11:00', minutes: 20 },
+    { action: 'add', kind: 'task', title: 'Milk', minutes: 5, unplanned: true },
+    { action: 'add', kind: 'task', title: 'Paint', minutes: 60, find: { part: 'evening', from: '2026-12-27' } },
+  ])]);
+  await t.run();
+  expect(task(t, 'Ring Sam').slots).toEqual([{ date: '2026-12-26', start: '11:00', end: '11:20', fixed: true }]);
+  expect(task(t, 'Milk').slots).toEqual([]);
+  expect(task(t, 'Paint').slots).toEqual([{ date: '2026-12-27', start: '17:00', end: '18:00', fixed: true }]);
+});
+
+it('says so when there is no time before the deadline', async () => {
+  const t = setup([plan([{ action: 'add', kind: 'task', title: 'Report', date: '2026-12-23', minutes: 600 }])]);
+  expect(await t.run()).toBe('I’ve added “Report”, due today. There’s no free time for “Report” before it’s due, so it’s on your list without one.');
+});
+
+it('finds a time for an event, and moves a to-do that a new event lands on', async () => {
+  const t = setup([
+    plan([{ action: 'add', kind: 'task', title: 'Essay', date: '2026-12-26', minutes: 60 }]),
+    plan([{ action: 'add', kind: 'event', title: 'Dentist', date: '2026-12-23', start: '17:00', end: '18:00' }]),
+    plan([{ action: 'add', kind: 'event', title: 'Gym', minutes: 60, find: { from: '2026-12-26', after: '10:00' } }]),
+  ]);
+  await t.run();
+  const was = task(t, 'Essay').slots!;
+  expect(await t.run()).toBe('I’ve added “Dentist”, today, 17:00 to 18:00. I’ve moved “Essay” to today, 18:15 to 19:15.');
+  await t.changes.at(-1)!.undo();
+  expect(task(t, 'Essay').slots).toEqual(was);
+  await t.run();
+  expect(t.world.data.events.find((e) => e.title === 'Gym')).toMatchObject({ date: '2026-12-26', start_time: '10:00', end_time: '11:00' });
+});
+
+it('warns about an overlap instead of hiding it', async () => {
+  const t = setup([plan([{ action: 'add', kind: 'event', title: 'Dentist', date: '2026-12-24', start: '15:00', end: '16:00' }])]);
+  expect(await t.run()).toBe('I’ve added “Dentist”, tomorrow, 15:00 to 16:00. “Dentist” overlaps with “Work”.');
+});
+
+it('swaps two things, on one day or two', async () => {
+  const t = setup([plan([{ action: 'swap', kind: 'event', ref: 'e1', with: 'e2' }]), plan([{ action: 'swap', kind: 'event', ref: 'e1', with: 'e3' }])]);
+  const e = (id: string, date: string, start_time: string, end_time: string) => ({ id, title: id, date, end_date: null, start_time, end_time });
+  t.world.data.events = [e('A', '2026-12-26', '10:00', '11:00'), e('B', '2026-12-26', '13:00', '15:00'), e('C', '2026-12-27', '09:00', '09:30')];
+  await t.run();
+  const at = (id: string) => { const x = t.world.data.events.find((y) => y.id === id)!; return [x.date, x.start_time, x.end_time]; };
+  expect([at('A'), at('B')]).toEqual([['2026-12-26', '14:00', '15:00'], ['2026-12-26', '10:00', '12:00']]);
+  await t.run();
+  expect(t.changes.length).toBe(4);
+  expect(t.world.data.events.some((x) => x.id === 'C' && x.date === '2026-12-26')).toBe(true);
+});
+
+it('replans missed to-dos', async () => {
+  const t = setup([plan([{ action: 'replan', kind: 'task' }]), plan([{ action: 'replan', kind: 'task' }])]);
+  t.world.data.tasks = [{ ...t.world.data.tasks[0]!, project_id: null, minutes: 30, slots: [{ date: '2026-12-22', start: '18:00', end: '18:30' }] }];
+  expect(await t.run()).toMatch(/^I’ve moved “Buy wood” to today, 17:/);
+  expect(t.sent[0]![0]!.content).toContain('MISSED its time');
+  expect(await t.run()).toContain('nothing had to move');
+});
+
+it('never lets a claim through when nothing was done', async () => {
+  const t = setup([{ content: 'Done! I’ve added gym to tomorrow.' }, plan([{ action: 'add', kind: 'event', title: 'Gym', date: '2026-12-24', start: '18:00', end: '19:00' }])]);
+  expect(await t.run('add gym tomorrow at 6')).toBe('I’ve added “Gym”, tomorrow, 18:00 to 19:00.');
+  expect(t.sent[1]!.at(-1)!.content).toContain('you called no tool');
+  clearChanges();
+  const u = setup([{ content: 'I’ll add that now.' }, { content: 'I have moved it.' }]);
+  expect(await u.run()).toContain('haven’t actually changed anything');
+  const v = setup([{ content: 'Tell me how long it takes and I’ll plan it.' }]);
+  expect(await v.run()).toBe('Tell me how long it takes and I’ll plan it.');
+});
+
+it('tells the truth when saving fails', async () => {
+  const t = setup([plan([{ action: 'add', kind: 'task', title: 'One' }], 'Lovely.')]);
+  t.fail();
+  expect(await t.run()).toBe('One change couldn’t be saved, so that hasn’t happened. Check the connection and try again.');
+  expect(t.changes).toEqual([]);
 });

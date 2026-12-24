@@ -225,6 +225,7 @@ export function echoExtras(run: ToolRun): Extras {
 
   return {
     tools: withLists(),
+    acts: ['clock', 'music', 'speaker', 'browser'],
     prompt: prompt(run.weather, run.browserOpen),
     async run(name, args) {
       const f = Object.hasOwn(doing, name) ? doing[name] : undefined;

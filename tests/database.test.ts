@@ -81,3 +81,9 @@ it('keeps email private, and lets the mail function do only its own job', async 
     await db.exec('reset role');
   }
 });
+
+it('keeps the times planned for a to-do', async () => {
+  await as(A, `insert into tasks (title, due_time, slots) values ('planned', '17:00', '[{"date":"2026-12-26","start":"10:00","end":"11:00"}]')`);
+  expect(await as(A, `select due_time, slots from tasks where title = 'planned'`)).toEqual([{ due_time: '17:00:00', slots: [{ date: '2026-12-26', start: '10:00', end: '11:00' }] }]);
+  await expect(as(A, `insert into tasks (title, slots) values ('x', '{}')`)).rejects.toThrow(/check/);
+});

@@ -21,7 +21,7 @@ export function Timetable() {
 
   const monday = weekStart(day);
   const shown = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((date) => {
-    const blocks = blocksFor(date, { start: 0, end: DAY }, data.routines, data.events, profile.changes);
+    const blocks = blocksFor(date, { start: 0, end: DAY }, data.routines, data.events, profile.changes, data.tasks);
     return {
       date, blocks, awake: awakeWindow(profile, date), allDay: allDayOn(date, data.events),
       strips: inLanes(blocks.map((b) => ({ ...b, start: Math.max(b.start, 0), end: Math.min(b.end, DAY) }))),

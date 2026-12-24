@@ -21,7 +21,7 @@ export const importantEmails = (emails: Email[]) =>
 /** What the good morning message and the itinerary email both say. */
 export function dayBrief(profile: Profile, rows: PlanRows, today: string, minutes: number) {
   const awake = awakeWindow(profile, today);
-  const blocks: Block[] = blocksFor(today, awake, rows.routines, rows.events, profile.changes);
+  const blocks: Block[] = blocksFor(today, awake, rows.routines, rows.events, profile.changes, openTasks(rows));
   const left = blocks.filter((b) => b.end > minutes);
   const free = freeGaps({ start: Math.max(minutes, awake.start), end: awake.end }, left);
   const longest = Math.max(0, ...free.map((g) => g.end - g.start));

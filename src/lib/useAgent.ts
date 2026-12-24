@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { runAgent, type Change } from './agent';
+import { clearChanges, isOver } from './honest';
 import { AgentError, askGroq, transcribe } from './groq';
 import { allowSound, useVoice } from './natural';
 import { usePlanner } from './planner';
@@ -43,6 +44,9 @@ export function useAgent(db: SupabaseClient | null) {
   useEffect(() => () => { recording.current?.abort(); stopSpeaking(); }, []);
 
   const messages = inOrder(planner.data.messages);
+  // When a quiet conversation is wiped, what it changed goes from the screen too.
+  const empty = !messages.length;
+  useEffect(() => { if (empty && !busy.current) setChanges([]); }, [empty]);
 
   const add = (role: Message['role'], text: string) =>
     latest.current.save('messages', { id: crypto.randomUUID(), role, text, created_at: new Date().toISOString() });
@@ -51,9 +55,14 @@ export function useAgent(db: SupabaseClient | null) {
     setState('thinking');
     setChanges([]);
     // From the newest render, because a spoken chat goes on from an older one.
-    const history = inOrder(latest.current.data.messages);
+    const before = latest.current.data.messages;
+    const history = isOver(before) ? [] : inOrder(before);
+    if (!history.length) { clearChanges(); void latest.current.forgetChat(); }
+    // The plan as it is now, in case it was changed on another screen.
+    const { data, profile, today, minutes } = await latest.current.latest();
+    latest.current = { ...latest.current, data, profile };
     void add('user', text);
-    const { today, minutes, data, save, remove } = latest.current;
+    const { save, remove } = latest.current;
     const reply = await runAgent({
       plan: { profile: () => latest.current.profile, today, minutes, data, save, remove }, history, text,
       ask: (m, tools) => askGroq(db!, m, tools),
@@ -132,7 +141,8 @@ export function useAgent(db: SupabaseClient | null) {
     endChat: () => { chat(false); stopSpeaking(); setSpeaking(false); recording.current?.abort(); },
     clear: async () => {
       setChanges([]);
-      for (const m of messages) if (!(await latest.current.remove('messages', m.id))) return;
+      clearChanges();
+      await latest.current.forgetChat();
     },
   };
 }

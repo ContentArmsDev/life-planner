@@ -58,7 +58,7 @@ function routineOn(r, key, changes) {
   }
   return on;
 }
-function timesOn(key, routines, events, all) {
+function timesOn(key, routines, events, all, tasks) {
   const span = (from, to) => {
     const start = toMinutes(from);
     const end = toMinutes(to);
@@ -74,12 +74,14 @@ function timesOn(key, routines, events, all) {
     ...changes.flatMap((c) => c.extra.flatMap((x, i) => x.days.includes(day) ? [{ key: `${c.id}:${i}:${key}`, kind: "temporary", id: c.id, title: x.title, date: key, ...span(x.start, x.end) }] : [])),
     ...events.flatMap(
       (e) => e.date === key && e.start_time && e.end_time ? [{ key: e.id, kind: "event", id: e.id, title: e.title, date: key, ...span(e.start_time, e.end_time) }] : []
-    )
+    ),
+    // A finished to-do gives its time back.
+    ...tasks.flatMap((t) => (t.done_at ? [] : t.slots ?? []).flatMap((s, i) => s.date === key ? [{ key: `${t.id}:${i}`, kind: "task", id: t.id, title: t.title, date: key, ...span(s.start, s.end) }] : []))
   ];
 }
-function blocksFor(key, range, routines, events, changes = []) {
+function blocksFor(key, range, routines, events, changes = [], tasks = []) {
   return [-1, 0, 1].flatMap(
-    (n) => timesOn(addDays(key, n), routines, events, changes).map((b) => ({ ...b, start: b.start + n * DAY, end: b.end + n * DAY }))
+    (n) => timesOn(addDays(key, n), routines, events, changes, tasks).map((b) => ({ ...b, start: b.start + n * DAY, end: b.end + n * DAY }))
   ).filter((b) => b.end > range.start && b.start < range.end).sort((a, b) => a.start - b.start || a.end - b.end);
 }
 var allDayOn = (key, events) => events.filter((e) => !e.start_time && e.date <= key && key <= (e.end_date ?? e.date));
@@ -99,7 +101,7 @@ function byUrgency(a, b) {
 }
 function suggestStep(projects, tasks, today, freeMinutes) {
   for (const project of projects.filter((p) => p.status === "active").sort(byUrgency)) {
-    const task = tasks.filter((t) => t.project_id === project.id && !t.done_at && !(t.due_date && t.due_date <= today)).filter((t) => (t.minutes ?? 0) <= freeMinutes).sort(byUrgency)[0];
+    const task = tasks.filter((t) => t.project_id === project.id && !t.done_at && !(t.due_date && t.due_date <= today) && !t.slots?.some((s) => s.date >= today)).filter((t) => (t.minutes ?? 0) <= freeMinutes).sort(byUrgency)[0];
     if (task) return { project, task };
   }
   return null;
@@ -135,7 +137,7 @@ function openTasks({ projects, tasks }) {
 var importantEmails = (emails) => emails.filter((e) => e.importance === "high" && !e.dismissed).sort((a, b) => b.received_at.localeCompare(a.received_at));
 function dayBrief(profile, rows, today, minutes) {
   const awake = awakeWindow(profile, today);
-  const blocks = blocksFor(today, awake, rows.routines, rows.events, profile.changes);
+  const blocks = blocksFor(today, awake, rows.routines, rows.events, profile.changes, openTasks(rows));
   const left = blocks.filter((b) => b.end > minutes);
   const free = freeGaps({ start: Math.max(minutes, awake.start), end: awake.end }, left);
   const longest = Math.max(0, ...free.map((g) => g.end - g.start));

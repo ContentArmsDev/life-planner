@@ -163,7 +163,7 @@ export function drawPlant(ctx: Ctx, seed: string, x: number, y: number, steps: n
   else stamp(['a..a', 'baab', '.bb.'], cx - 1, y - tall - 2);
 }
 
-export interface Plot { start: number; end: number; kind: 'routine' | 'event' | 'temporary' }
+export interface Plot { start: number; end: number; kind: 'routine' | 'event' | 'temporary' | 'task' }
 export interface Bloom { id: string; at: number; since: number }
 
 export interface Scene {
@@ -189,7 +189,7 @@ export interface Scene {
   voice: number;
 }
 
-export const PLOT = { routine: '#4f9fe8', event: '#f2689f', temporary: '#f0b429' };
+export const PLOT = { routine: '#4f9fe8', event: '#f2689f', temporary: '#f0b429', task: '#7fd07a' };
 
 export function drawScene(ctx: Ctx, w: number, h: number, s: Scene) {
   const { weather } = s;

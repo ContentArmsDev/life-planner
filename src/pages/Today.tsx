@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { needsTime, placeAll } from '../lib/arrange';
 import { usePlanner } from '../lib/planner';
 import type { Bloom } from '../lib/scene';
 import { useClawdMood } from '../lib/clawd';
@@ -8,7 +9,7 @@ import {
 import { sunOn, useSky, weatherWords } from '../lib/weather';
 import type { Task } from '../lib/types';
 import { ChangeEditor } from '../ui/ChangeEditor';
-import { EventEditor, RoutineEditor } from '../ui/editors';
+import { EventEditor, RoutineEditor, TaskEditor } from '../ui/editors';
 import { Inbox } from '../ui/Inbox';
 import { QuickAdd } from '../ui/QuickAdd';
 import { TaskRow } from '../ui/TaskRow';
@@ -40,14 +41,15 @@ function useBlooms(): Bloom[] {
 
 /** The world above ground is today. Below it, the deeper a task lies, the further off it is. */
 export function Today() {
-  const { data, profile, today, minutes } = usePlanner();
+  const { data, profile, today, minutes, save } = usePlanner();
+  const [unfit, setUnfit] = useState<string[]>([]);
   const [open, setOpen] = useState<Block | null>(null);
   const [viewed, setViewed] = useState<number | null>(null);
   const [round, setRound] = useState(0);
   const [cheer, setCheer] = useState(false);
 
   const awake = awakeWindow(profile, today);
-  const blocks = blocksFor(today, awake, data.routines, data.events, profile.changes);
+  const blocks = blocksFor(today, awake, data.routines, data.events, profile.changes, data.tasks);
   const gaps = freeGaps(awake, blocks);
   const allDay = allDayOn(today, data.events);
   const asleep = minutes < awake.start || minutes >= awake.end;
@@ -77,6 +79,14 @@ export function Today() {
   ];
   const done = data.tasks.filter((t) => t.done_at).sort((a, b) => b.done_at!.localeCompare(a.done_at!)).slice(0, 20);
   const layers = deeper.filter(([, tasks]) => tasks.length);
+
+  // Ones with a length that lost their time, or never got one.
+  const loose = needsTime(openTasks, { today, minutes }).filter((t) => t.minutes && !unfit.includes(t.id));
+  const fitIn = () => {
+    const { changed, failed } = placeAll({ today, minutes, profile, routines: data.routines, events: data.events, tasks: data.tasks }, loose);
+    setUnfit([...unfit, ...failed.map((t) => t.id)]);
+    if (changed.length) void save('tasks', ...changed);
+  };
 
   const freeUntil = next ? Math.min(next.start, awake.end) : awake.end;
   const freeNow = asleep || current.length ? 0 : freeUntil - minutes;
@@ -115,6 +125,13 @@ export function Today() {
           <div className="stack">
             <h2>To do today</h2>
             <QuickAdd label="Add a task" askWhen />
+            {loose.length > 0 && (
+              <div className="suggestion">
+                <p>{loose.length === 1 ? `“${loose[0]!.title}” has no time set aside.` : `${loose.length} to-dos have no time set aside.`}</p>
+                <div className="actions"><button type="button" onClick={fitIn}>Find {loose.length === 1 ? 'a time' : 'times'}</button></div>
+              </div>
+            )}
+            {unfit.length > 0 && <p role="status">There’s no free time for {data.tasks.filter((t) => unfit.includes(t.id)).map((t) => `“${t.title}”`).join(' or ')} before it’s due.</p>}
             {due.length > 0
               ? <ul className="tasks">{due.map((t) => <TaskRow key={t.id} task={t} />)}</ul>
               : <p className="empty">{blooms.length ? `All clear. You grew ${blooms.length} ${blooms.length === 1 ? 'flower' : 'flowers'} today.` : 'Nothing is due today. Each task you finish grows a flower in the meadow.'}</p>}
@@ -160,6 +177,10 @@ export function OpenBlock({ block, onClose }: { block: Block | null; onClose(): 
   if (block.kind === 'temporary') {
     const change = profile.changes?.find((c) => c.id === block.id);
     return change ? <ChangeEditor change={change} onClose={onClose} /> : null;
+  }
+  if (block.kind === 'task') {
+    const task = data.tasks.find((t) => t.id === block.id);
+    return task ? <TaskEditor task={task} onClose={onClose} /> : null;
   }
   const routine = data.routines.find((r) => r.id === block.id);
   return routine ? <RoutineEditor routine={routine} date={block.date} onClose={onClose} /> : null;

@@ -6,8 +6,8 @@ export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
 /** Minutes are counted from midnight of the day in question, so 1500 is 1 am the next day. */
 export interface Block {
   key: string;
-  /** 'temporary' is an activity that belongs to a routine change, and its id is the change's. */
-  kind: 'routine' | 'event' | 'temporary';
+  /** 'temporary' is an activity that belongs to a routine change, and its id is the change's. 'task' is time set aside for a to-do. */
+  kind: 'routine' | 'event' | 'temporary' | 'task';
   id: string;
   title: string;
   /** The date the item belongs to, which differs from the shown day after midnight. */
@@ -96,7 +96,7 @@ function routineOn(r: Routine, key: string, changes: RoutineChange[]): { from: s
   return on;
 }
 
-function timesOn(key: string, routines: Routine[], events: OneOff[], all: RoutineChange[]): Block[] {
+function timesOn(key: string, routines: Routine[], events: OneOff[], all: RoutineChange[], tasks: Task[]): Block[] {
   const span = (from: string, to: string) => {
     const start = toMinutes(from);
     const end = toMinutes(to);
@@ -118,14 +118,17 @@ function timesOn(key: string, routines: Routine[], events: OneOff[], all: Routin
         ? [{ key: e.id, kind: 'event' as const, id: e.id, title: e.title, date: key, ...span(e.start_time, e.end_time) }]
         : [],
     ),
+    // A finished to-do gives its time back.
+    ...tasks.flatMap((t) => (t.done_at ? [] : t.slots ?? []).flatMap((s, i) =>
+      s.date === key ? [{ key: `${t.id}:${i}`, kind: 'task' as const, id: t.id, title: t.title, date: key, ...span(s.start, s.end) }] : [])),
   ];
 }
 
 /** Everything timed that touches the range, including spill-over from the days either side. */
-export function blocksFor(key: string, range: Gap, routines: Routine[], events: OneOff[], changes: RoutineChange[] = []): Block[] {
+export function blocksFor(key: string, range: Gap, routines: Routine[], events: OneOff[], changes: RoutineChange[] = [], tasks: Task[] = []): Block[] {
   return [-1, 0, 1]
     .flatMap((n) =>
-      timesOn(addDays(key, n), routines, events, changes).map((b) => ({ ...b, start: b.start + n * DAY, end: b.end + n * DAY })),
+      timesOn(addDays(key, n), routines, events, changes, tasks).map((b) => ({ ...b, start: b.start + n * DAY, end: b.end + n * DAY })),
     )
     .filter((b) => b.end > range.start && b.start < range.end)
     .sort((a, b) => a.start - b.start || a.end - b.end);
@@ -184,7 +187,7 @@ export function suggestStep(
 ): { project: Project; task: Task } | null {
   for (const project of projects.filter((p) => p.status === 'active').sort(byUrgency)) {
     const task = tasks
-      .filter((t) => t.project_id === project.id && !t.done_at && !(t.due_date && t.due_date <= today))
+      .filter((t) => t.project_id === project.id && !t.done_at && !(t.due_date && t.due_date <= today) && !t.slots?.some((s) => s.date >= today))
       .filter((t) => (t.minutes ?? 0) <= freeMinutes)
       .sort(byUrgency)[0];
     if (task) return { project, task };

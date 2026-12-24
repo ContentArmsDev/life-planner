@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { describeSlot, nextSlot, wasMissed } from '../lib/arrange';
 import { usePlanner } from '../lib/planner';
-import { addDays, allDayOn, awakeWindow, blocksFor, byUrgency, DAY_NAMES, describeDate, formatLength, fromDateKey, weekday } from '../lib/schedule';
+import { addDays, allDayOn, awakeWindow, blocksFor, byUrgency, DAY_NAMES, describeDate, describeDateInline, formatLength, fromDateKey, weekday } from '../lib/schedule';
+import type { Task } from '../lib/types';
 import { useSky, weatherWords } from '../lib/weather';
 import { countdown, lengthInWords, nextRings, removeAlarm, removeTimer, useClockwork } from './clockwork';
 import { shortTime, SkyIcon, timeOf, useHours, useNow } from './faces';
@@ -16,7 +18,7 @@ import type { Assistant } from './useAssistant';
 function useDate(date: string) {
   const { data, profile } = usePlanner();
   const awake = awakeWindow(profile, date);
-  return { awake, blocks: blocksFor(date, awake, data.routines, data.events, profile.changes), allDay: allDayOn(date, data.events) };
+  return { awake, blocks: blocksFor(date, awake, data.routines, data.events, profile.changes, data.tasks), allDay: allDayOn(date, data.events) };
 }
 
 function DayPlan({ date }: { date: string }) {
@@ -62,9 +64,13 @@ function WeekDay({ date }: { date: string }) {
 }
 
 function Tasks() {
-  const { data, today, save } = usePlanner();
+  const { data, today, minutes, save } = usePlanner();
   const names = new Map(data.projects.map((p) => [p.id, p.title]));
   const open = data.tasks.filter((t) => !t.done_at && (!t.project_id || data.projects.find((p) => p.id === t.project_id)?.status === 'active')).sort(byUrgency);
+  const plannedFor = (t: Task) => {
+    const slot = nextSlot(t, { today, minutes });
+    return slot ? `planned ${describeSlot(slot, today).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}` : wasMissed(t, { today, minutes }) && 'missed its time';
+  };
   return (
     <section className="view">
       <h1>To do</h1>
@@ -72,7 +78,7 @@ function Tasks() {
       <ul className="tasks">{open.slice(0, 30).map((t) => (
         <li key={t.id} className={t.priority}>
           <button type="button" className="tick-off" data-own aria-label={`Mark ${t.title} as done`} onClick={() => void save('tasks', { ...t, done_at: new Date().toISOString() })} />
-          <b>{t.title}</b><span>{[t.due_date && describeDate(t.due_date, today), t.project_id && names.get(t.project_id)].filter(Boolean).join(', ')}</span>
+          <b>{t.title}</b><span>{[t.due_date && `Due ${describeDateInline(t.due_date, today)}`, plannedFor(t), t.project_id && names.get(t.project_id)].filter(Boolean).join(', ')}</span>
         </li>
       ))}</ul>
     </section>

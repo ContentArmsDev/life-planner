@@ -10,6 +10,15 @@ export interface Project {
   created_at: string;
 }
 
+/** Time set aside for a to-do. */
+export interface Slot {
+  date: string;
+  start: string;
+  end: string;
+  /** You chose this time, so nothing moves it by itself. */
+  fixed?: true;
+}
+
 export interface Task {
   id: string;
   /** Null for a general task that belongs to no project. */
@@ -21,6 +30,9 @@ export interface Task {
   minutes: number | null;
   done_at: string | null;
   created_at: string;
+  /** Both are missing until the planned tasks SQL file has been run. */
+  due_time?: string | null;
+  slots?: Slot[];
 }
 
 /** Something that happens at the same time every week. */

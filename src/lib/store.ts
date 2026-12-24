@@ -1,11 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { emptyData, TABLES, type Data, type TableName, type Tables } from './types';
+import { emptyData, TABLES, type Data, type TableName, type Tables, type Task } from './types';
 
 /** Where rows are kept. The app talks only to this, so screens don't care which one is in use. */
 export interface Store {
   load(): Promise<Data>;
   save<K extends TableName>(table: K, rows: Tables[K][]): Promise<void>;
   remove(table: TableName, id: string): Promise<void>;
+  /** Deletes the messages up to and including this time. */
+  forgetChat(upTo: string): Promise<void>;
   /** Calls back when another device or tab changes something. Returns a function that stops listening. */
   watch(onChange: () => void): () => void;
 }
@@ -38,6 +40,10 @@ export const localStore: Store = {
     const next = { ...data, [table]: (data[table] as { id: string }[]).filter((r) => r.id !== id) };
     if (table === 'projects') next.tasks = next.tasks.filter((t) => t.project_id !== id);
     localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
+  },
+  async forgetChat(upTo) {
+    const data = await this.load();
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...data, messages: data.messages.filter((m) => Date.parse(m.created_at) > Date.parse(upTo)) }));
   },
   watch(onChange) {
     const listen = (e: StorageEvent) => e.key === LOCAL_KEY && onChange();
@@ -74,7 +80,15 @@ export function cloudStore(db: SupabaseClient): Store {
       return data;
     },
     async save(table, rows) {
-      const { error } = await db.from(table).upsert(rows as never[]);
+      let { error } = await db.from(table).upsert(rows as never[]);
+      // Before the planned tasks SQL file has been run, a to-do without a time can still be saved the old way.
+      if (error?.code === 'PGRST204' && table === 'tasks' && (rows as Task[]).every((t) => !t.slots?.length && !t.due_time)) {
+        ({ error } = await db.from(table).upsert((rows as Task[]).map(({ slots: _, due_time: __, ...t }) => t) as never[]));
+      }
+      if (error) throw error;
+    },
+    async forgetChat(upTo) {
+      const { error } = await db.from('messages').delete().lte('created_at', upTo);
       if (error) throw error;
     },
     async remove(table, id) {
