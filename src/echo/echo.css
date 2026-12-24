@@ -251,7 +251,9 @@ button:not(.face-button) { transition: transform .25s var(--ease), background-co
 .view.music { position: relative; display: grid; grid-template-columns: 24rem 1fr; align-items: center; gap: 3rem; } .music > img { width: 24rem; height: 24rem; border-radius: .6rem; }
 .music h1 { font-size: 3rem; margin: 0 0 .3rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .music p { font-size: 1.8rem; color: var(--soft); margin-bottom: 1.8rem; } .music .buttons { margin-top: 1.8rem; }
 .view.music button:not(.close) { width: 4.6rem; height: 4.6rem; padding: 0; border-radius: 50%; } .music button svg { width: 2.2rem; fill: currentColor; vertical-align: middle; }
-.talking .music > img { width: 19rem; height: 19rem; } .talking .music { grid-template-columns: 19rem 1fr; }
+.talking .music > img { width: 17rem; height: 17rem; } .talking .music { grid-template-columns: 17rem 1fr; }
+/* While Clawd talks, the bottom of the screen is for the words. */
+.talking .music h1 { font-size: 2.6rem; -webkit-line-clamp: 1; } .talking .music p { margin-bottom: 1.2rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .talking .music > div { min-width: 0; }
 
 /* The light along the bottom, in the theme's three colours. Glow.tsx draws it. */
 .glow { position: absolute; z-index: 3; inset: auto 0 0; height: 17rem; pointer-events: none; } .glow canvas { display: block; width: 100%; height: 100%; }

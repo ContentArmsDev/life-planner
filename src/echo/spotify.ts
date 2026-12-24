@@ -188,7 +188,9 @@ export async function play(query: string, kind: Kind, queue = false): Promise<st
     if (onEcho) void lookAfter(id);
   }
   setTimeout(() => void refresh(), 1200);
-  return item.artists?.length ? `${item.name} by ${item.artists.map((a) => a.name).join(' and ')}` : item.name;
+  // "Dreams - 2004 Remaster" is said as "Dreams".
+  const name = item.name.replace(/ - [^-]*remaster.*$/i, '');
+  return item.artists?.length ? `${name} by ${item.artists.map((a) => a.name).join(' and ')}` : name;
 }
 
 export async function control(action: 'pause' | 'resume' | 'next' | 'previous') {

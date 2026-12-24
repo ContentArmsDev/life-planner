@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clean, digits, quick, seconds, withoutSpotifyTrouble, yesOrNo } from '../src/echo/quick';
-import { pickPlayer } from '../src/echo/players';
+import { isStyle, pickPlayer } from '../src/echo/players';
 import { toUrl } from '../src/echo/sites';
 import { timeInWords } from '../src/echo/words';
 import { LETTERS, litLetters } from '../src/echo/shapes';
@@ -19,6 +19,11 @@ it('finds this device among Spotify’s players', () => {
   // Never another device by mistake.
   expect(pickPlayer([phone], names, 'e', new Set(['p']))).toBeUndefined();
   expect(pickPlayer([d('x', '…')], names, null)).toBeUndefined();
+});
+
+it('tells a style of music from a song', () => {
+  for (const q of ['jazz', 'some jazz', 'Christmas songs', '80s', 'relaxing piano music', 'R&B', 'hip hop']) expect(isStyle(q), q).toBe(true);
+  for (const q of ['Dreams Fleetwood Mac', 'Sleigh Ride', 'Rock DJ', 'Last Christmas', 'The Music of the Night']) expect(isStyle(q), q).toBe(false);
 });
 
 it('forgets requests that Spotify couldn’t do', () => {

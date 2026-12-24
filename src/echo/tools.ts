@@ -7,6 +7,7 @@ import { addAlarm, addTimer, clockwork, lengthInWords, nextAlarm, removeAlarm, r
 import { device, onEcho, type WebPage } from './device';
 import { findPictures, type Picture } from './pictures';
 import { change, FACES, type Face } from './settings';
+import { isStyle } from './players';
 import { control, play, spotifyNow, SpotifyError, type Kind } from './spotify';
 
 /** What fills the screen instead of the clock. */
@@ -34,7 +35,7 @@ export const ECHO_TOOLS = [
   }, ['action', 'reply']),
   tool('music', 'Play music on Spotify, or control it.', {
     action: one('play', 'queue', 'pause', 'resume', 'next', 'previous'), query: text('What to play, such as "Dreams Fleetwood Mac"'),
-    kind: one('track', 'artist', 'album', 'playlist'),
+    kind: { ...one('track', 'artist', 'album', 'playlist'), description: 'playlist for a style, mood or decade, such as "jazz"' },
   }, ['action']),
   tool('search_web', 'Look up anything current, local or that you are not sure of. It answers the user directly.', { question: text('A full question that makes sense alone') }, ['question']),
   tool('browser', 'Open and use web pages on the screen. Read the numbered links it gives back, then click or type by number. Only you see the numbers, so never say them: use the names.', {
@@ -141,7 +142,8 @@ export function echoExtras(run: ToolRun): Extras {
       if (a.action === 'play' || a.action === 'queue') {
         if (typeof a.query !== 'string' || !a.query.trim()) { await control('resume'); return ok('Playing.', 'Playing.'); }
         const kind = (['track', 'artist', 'album', 'playlist'].includes(String(a.kind)) ? a.kind : 'track') as Kind;
-        const name = await play(a.query, kind, a.action === 'queue');
+        const style = a.action === 'play' && kind === 'track' && isStyle(a.query);
+        const name = await play(a.query, style ? 'playlist' : kind, a.action === 'queue');
         if (a.action === 'play') show({ kind: 'music' });
         return ok(`Found ${name}.`, a.action === 'queue' ? `I’ve added ${name} to the queue.` : `Here’s ${name}.`);
       }
