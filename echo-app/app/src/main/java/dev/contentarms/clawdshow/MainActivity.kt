@@ -209,8 +209,10 @@ class MainActivity : Activity() {
                 "brightness" -> { window.attributes = window.attributes.apply { screenBrightness = args.getInt("level").coerceIn(1, 100) / 100f }; ok(null) }
                 "alarms" -> { Alarms.set(this, args.getJSONArray("list")); ok(null) }
                 "stopRinging" -> { stopRinging(); ok(null) }
+                "bluetoothList" -> { speakers.tell(); ok(null) }
                 "bluetoothScan" -> { speakers.scan(); ok(null) }
                 "bluetoothConnect" -> speakers.connect(args.getString("address")) { either(null, it) }
+                "bluetoothReceive" -> speakers.receive { either(null, it) }
                 "bluetoothForget" -> { speakers.forget(args.getString("address")); ok(null) }
                 "bluetoothSettings" -> { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); ok(null) }
                 "wifiSettings" -> { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)); ok(null) }

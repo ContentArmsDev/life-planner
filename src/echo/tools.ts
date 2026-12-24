@@ -7,13 +7,13 @@ import { addAlarm, addTimer, clockwork, lengthInWords, nextAlarm, removeAlarm, r
 import { device, onEcho, type WebPage } from './device';
 import { findPictures, type Picture } from './pictures';
 import { change, FACES, type Face } from './settings';
-import { isStyle } from './players';
-import { control, play, spotifyNow, SpotifyError, type Kind } from './spotify';
+import { control, knownLists, play, spotifyNow, SpotifyError, type Kind } from './spotify';
 
 /** What fills the screen instead of the clock. */
 export type Visual =
   | { kind: 'day' | 'week'; date: string }
-  | { kind: 'tasks' | 'projects' | 'weather' | 'timers' | 'music' | 'settings' | 'web' }
+  | { kind: 'tasks' | 'projects' | 'weather' | 'timers' | 'music' | 'web' }
+  | { kind: 'settings'; tab?: 'bluetooth' }
   | { kind: 'pictures'; query: string; pictures: Picture[] }
   | { kind: 'camera'; stream: MediaStream | null; picture: string | null };
 
@@ -34,8 +34,10 @@ export const ECHO_TOOLS = [
     date: text('YYYY-MM-DD, only for an alarm on another day'), label: text('Short name, if they gave one'), face: one(...FACES.map(([f]) => f)), reply: REPLY,
   }, ['action', 'reply']),
   tool('music', 'Play music on Spotify, or control it.', {
-    action: one('play', 'queue', 'pause', 'resume', 'next', 'previous'), query: text('What to play, such as "Dreams Fleetwood Mac"'),
-    kind: { ...one('track', 'artist', 'album', 'playlist'), description: 'playlist for a style, mood or decade, such as "jazz"' },
+    action: one('play', 'queue', 'pause', 'resume', 'next', 'previous'), query: text('Only the name of the song, artist, album or playlist, with obvious mishearings put right. "liked songs" for the songs they saved'),
+    artist: text('Who a song or album is by, if they said or you are sure'),
+    kind: { ...one('track', 'artist', 'album', 'playlist'), description: 'playlist for a style, mood or decade, such as "jazz". Leave out if unsure' },
+    mine: { type: 'boolean', description: 'true if they mean a playlist of their own' }, shuffle: { type: 'boolean' },
   }, ['action']),
   tool('search_web', 'Look up anything current, local or that you are not sure of. It answers the user directly.', { question: text('A full question that makes sense alone') }, ['question']),
   tool('browser', 'Open and use web pages on the screen. Read the numbered links it gives back, then click or type by number. Only you see the numbers, so never say them: use the names.', {
@@ -46,6 +48,12 @@ export const ECHO_TOOLS = [
   tool('look', 'Take one picture with the camera and answer a question about it. Only when the user asks you to look or see.', { question: text('Their question') }, ['question']),
   tool('speaker', 'Set the volume, or open Bluetooth to pair a speaker or headphones.', { action: one('volume', 'bluetooth'), level: { type: 'integer', description: '0 to 100' }, reply: REPLY }, ['action', 'reply']),
 ];
+
+/** Knowing what their playlists are called helps the model with names that were misheard. */
+const withLists = () => {
+  const names = knownLists().slice(0, 40).map((l) => `"${l.name.replace(/["\n]/g, ' ').slice(0, 40)}"`).join(', ');
+  return names ? ECHO_TOOLS.map((t) => (t.function.name === 'music' ? { ...t, function: { ...t.function, description: `${t.function.description} Their own playlists: ${names}` } } : t)) : ECHO_TOOLS;
+};
 
 const clockLine = () => {
   const { timers, alarms } = clockwork();
@@ -141,9 +149,12 @@ export function echoExtras(run: ToolRun): Extras {
     async music(a) {
       if (a.action === 'play' || a.action === 'queue') {
         if (typeof a.query !== 'string' || !a.query.trim()) { await control('resume'); return ok('Playing.', 'Playing.'); }
-        const kind = (['track', 'artist', 'album', 'playlist'].includes(String(a.kind)) ? a.kind : 'track') as Kind;
-        const style = a.action === 'play' && kind === 'track' && isStyle(a.query);
-        const name = await play(a.query, style ? 'playlist' : kind, a.action === 'queue');
+        const kind = ['track', 'artist', 'album', 'playlist'].includes(String(a.kind)) ? a.kind as Kind : undefined;
+        const artist = typeof a.artist === 'string' && a.artist.trim() ? a.artist.trim() : undefined;
+        const name = await play({
+          query: a.query.trim().slice(0, 150), artist, kind, mine: a.mine === true, queue: a.action === 'queue',
+          ...(typeof a.shuffle === 'boolean' && { shuffle: a.shuffle }),
+        });
         if (a.action === 'play') show({ kind: 'music' });
         return ok(`Found ${name}.`, a.action === 'queue' ? `I’ve added ${name} to the queue.` : `Here’s ${name}.`);
       }
@@ -213,7 +224,7 @@ export function echoExtras(run: ToolRun): Extras {
   };
 
   return {
-    tools: ECHO_TOOLS,
+    tools: withLists(),
     prompt: prompt(run.weather, run.browserOpen),
     async run(name, args) {
       const f = Object.hasOwn(doing, name) ? doing[name] : undefined;

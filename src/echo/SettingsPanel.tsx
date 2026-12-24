@@ -26,7 +26,7 @@ function Clock() {
         <li key={e}><button type="button" aria-pressed={s.extras.includes(e)} onClick={() => change({ extras: s.extras.includes(e) ? s.extras.filter((x) => x !== e) : [...s.extras, e] })}>{name}</button></li>
       ))}</ul></Row>
       <Row label="24-hour clock"><Switch on={s.hours24} label="24-hour clock" set={(hours24) => change({ hours24 })} /></Row>
-      <Row label="Dim while you’re asleep" note="Uses the sleep times in Life Planner"><Switch on={s.dimAtNight} label="Dim while you’re asleep" set={(dimAtNight) => change({ dimAtNight })} /></Row>
+      <Row label="Night mode while you’re asleep" note="A red clock on black, at the sleep times in Life Planner"><Switch on={s.dimAtNight} label="Night mode while you’re asleep" set={(dimAtNight) => change({ dimAtNight })} /></Row>
     </>
   );
 }
@@ -78,7 +78,7 @@ function Bluetooth() {
   };
   return (
     <>
-      <p className="note">Put your speaker or headphones in pairing mode, then tap them here.</p>
+      <p className="note">Put your speaker or headphones in pairing mode, then tap them here. The first time can take a minute or two.</p>
       {problem && <p className="note" role="alert">{problem}</p>}
       <ul className="speakers">{found.map((s) => (
         <li key={s.address}><b>{s.name}</b><span>{busy === s.address ? 'Connecting' : s.connected ? 'Connected' : s.paired ? 'Paired' : ''}</span>
@@ -86,16 +86,16 @@ function Bluetooth() {
           {s.paired && <button type="button" disabled={busy !== ''} onClick={() => void device.bluetoothForget(s.address)}>Forget</button>}
         </li>
       ))}</ul>
-      <div className="buttons"><button type="button" onClick={() => void device.bluetoothScan()}>Look again</button><button type="button" onClick={() => void device.bluetoothSettings()}>Android’s Bluetooth settings</button></div>
+      <div className="buttons"><button type="button" onClick={() => void device.bluetoothScan()}>Look again</button><button type="button" onClick={() => void device.bluetoothSettings()}>Android’s Bluetooth settings</button><button type="button" onClick={() => { setProblem(''); device.bluetoothReceive().then(() => setProblem('Phones can find this Echo for the next five minutes. Choose it in your phone’s Bluetooth settings.'), (e: Error) => setProblem(e.message)); }}>Play from a phone</button></div>
     </>
   );
 }
 
 function Spotify() {
   const s = useSettings();
-  const { linked, problem } = useSpotify();
+  const { linked, own, problem } = useSpotify();
   const [id, setId] = useState(s.spotifyId);
-  if (linked) return <><Row label="Spotify is linked" note="Ask for a song, an artist, an album or a playlist"><button type="button" onClick={unlink}>Unlink</button></Row>{problem && <p className="note" role="alert">{problem}</p>}</>;
+  if (linked) return <><Row label="Spotify is linked" note="Ask for a song, an artist, an album or a playlist"><button type="button" onClick={unlink}>Unlink</button></Row>{!own && <Row label="Your own playlists" note="Link once more so that Clawd can find them, and your liked songs"><button type="button" className="main" onClick={() => void link()}>Link again</button></Row>}{problem && <p className="note" role="alert">{problem}</p>}</>;
   const start = (e: FormEvent) => { e.preventDefault(); change({ spotifyId: id.trim() }); void link(); };
   return (
     <form onSubmit={start}>
@@ -128,8 +128,8 @@ function General({ account }: { account: string | null }) {
   );
 }
 
-export function SettingsPanel({ assistant, account }: { assistant: Assistant; account: string | null }) {
-  const [tab, setTab] = useState<Tab>('clock');
+export function SettingsPanel({ assistant, account, first = 'clock' }: { assistant: Assistant; account: string | null; first?: Tab }) {
+  const [tab, setTab] = useState<Tab>(first);
   return (
     <section className="view settings">
       <nav style={{ '--at': TABS.findIndex(([t]) => t === tab) } as CSSProperties}>{TABS.map(([t, name]) => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{name}</button>)}</nav>

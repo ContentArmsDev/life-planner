@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, useRef, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { PlannerProvider, usePlanner } from '../lib/planner';
 import { awakeWindow } from '../lib/schedule';
@@ -9,9 +9,12 @@ import { device, onEcho } from './device';
 import { ClockFace, useNow } from './faces';
 import { Clawd } from '../ui/Clawd';
 import { Glow } from './Glow';
+import { ControlCentre } from './ControlCentre';
 import { Menu } from './Menu';
+import { NightFace } from './NightFace';
+import { isNight, SETTLE, switchNight } from './nightTime';
 import { Spoken, useLeaving } from './motion';
-import { colourAt, useSettings } from './settings';
+import { change, colourAt, useSettings } from './settings';
 import { finishLinking } from './spotify';
 import { useAssistant } from './useAssistant';
 import { View } from './visuals';
@@ -94,16 +97,36 @@ function Ringing() {
 
 function Display({ account }: { account: string | null }) {
   const { minutes, today, profile } = usePlanner();
-  const { face, dimAtNight } = useSettings();
-  const assistant = useAssistant(supabase);
+  const settings = useSettings();
+  const { face, brightness, listening } = settings;
+  const awake = awakeWindow(profile, today);
+  const night = isNight(settings, minutes, awake, Date.now());
+  /** At night the ordinary screen is only there while you use it, and for a moment after. */
+  const [lit, setLit] = useState(false);
+  const setNight = (on: boolean) => {
+    change({ nightNow: switchNight(on, minutes, awake, Date.now()) });
+    setMenu(false);
+    setPanel(false);
+    setLit(false);
+  };
+  const assistant = useAssistant(supabase, { night: setNight });
   const { phase, heard, reply, outcome, visual, approval, muted, volume, browser, level } = assistant;
   useEffect(() => { void refreshSky(); }, [minutes]);
 
-  const awake = awakeWindow(profile, today);
-  const quietHours = dimAtNight && (minutes < awake.start || minutes >= awake.end);
-  const resting = phase === 'idle' && !visual && !approval;
-  const dim = quietHours && resting;
-  useEffect(() => { if (onEcho) void device.brightness(dim ? 1 : 80); }, [dim]);
+  const { ringing } = useClockwork();
+  const [menu, setMenu] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const resting = phase === 'idle' && !visual && !approval && !menu && !panel && !browser && !reply && !heard && !ringing;
+  // Anything that happens keeps the screen on, and it settles again once you've left the clock alone for a while.
+  if (night && !resting && !lit) setLit(true);
+  const [touched, setTouched] = useState(0);
+  useEffect(() => {
+    if (!night || !lit || !resting) return;
+    const t = setTimeout(() => setLit(false), SETTLE);
+    return () => clearTimeout(t);
+  }, [night, lit, resting, touched]);
+  const dark = night && resting && !lit;
+  useEffect(() => { if (onEcho) void device.brightness(dark ? 1 : brightness); }, [dark, brightness]);
 
   const [loud, setLoud] = useState(false);
   useEffect(() => {
@@ -113,11 +136,27 @@ function Display({ account }: { account: string | null }) {
     return () => clearTimeout(t);
   }, [volume]);
 
-  const [menu, setMenu] = useState(false);
   const words = menu && phase === 'idle' ? '' : phase === 'listening' ? (heard ? '' : 'Listening') : phase === 'thinking' ? heard : reply || heard;
   const quietView = visual?.kind === 'settings';
   const stage = useLeaving(visual, 220);
   const tiles = useLeaving(menu || null, 200);
+  const controls = useLeaving(panel || null, 260);
+
+  // Swiping to the left on the clock pulls the control centre in from the right.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const swipeStart = (e: PointerEvent) => {
+    setTouched(e.timeStamp);
+    swiped.current = false;
+    swipe.current = visual || menu || panel || approval || browser || dark ? null : { x: e.clientX, y: e.clientY };
+  };
+  const swipeMove = (e: PointerEvent) => {
+    const from = swipe.current;
+    if (!from || from.x - e.clientX < 45 || Math.abs(e.clientY - from.y) > from.x - e.clientX) return;
+    swipe.current = null;
+    swiped.current = true;
+    setPanel(true);
+  };
   const alone = words && !quietView && !visual && !approval && phase !== 'listening';
   // On its own clock face, Clawd stays while you talk and the words go above it.
   const beside = face === 'clawd' && alone && words.length <= 320;
@@ -125,10 +164,10 @@ function Display({ account }: { account: string | null }) {
 
   // With the browser open the page behind stays put, and only the glow and the words are seen over it.
   return (
-    <div className={`display${dim ? ' dim' : ''}${browser ? ' over-browser' : ''}${words && !quietView ? ' talking' : ''}${visual || menu || approval || (alone && !beside) ? ' away' : beside ? ' beside' : ''}${approval ? ' asking' : ''}${phase === 'listening' ? ' hearing' : ''}${visual?.kind === 'pictures' || visual?.kind === 'camera' ? ' on-picture' : ''}`}>
+    <div className={`display${dark ? ' dark' : ''}${browser ? ' over-browser' : ''}${words && !quietView ? ' talking' : ''}${visual || menu || approval || (alone && !beside) ? ' away' : beside ? ' beside' : ''}${approval ? ' asking' : ''}${phase === 'listening' ? ' hearing' : ''}${visual?.kind === 'pictures' || visual?.kind === 'camera' ? ' on-picture' : ''}`} onPointerDown={swipeStart} onPointerMove={swipeMove}>
       {/* The clock lies over its button and lets taps through, so that Clawd can be tapped by itself. */}
-      <button type="button" className="face-button" aria-label={visual || words ? 'Back to the clock' : 'Open the menu'} onClick={() => (visual || reply ? assistant.goHome() : setMenu(true))} tabIndex={visual ? -1 : 0} />
-      <div className={`clock on-${face}`}><ClockFace face={face} live mood={mood} /></div>
+      <button type="button" className="face-button" aria-label={visual || words ? 'Back to the clock' : 'Open the menu'} onClick={() => { if (swiped.current) return; if (visual || reply) assistant.goHome(); else setMenu(true); }} tabIndex={visual ? -1 : 0} />
+      <div className={`clock on-${face}`}><ClockFace face={face} live={!dark} mood={mood} /></div>
       {stage.shown && <div className={`stage${stage.leaving ? ' leaving' : ''}`} key={stage.shown.kind}><View visual={stage.shown} assistant={assistant} account={account} /><button type="button" className="close" data-own aria-label="Back to the clock" onClick={assistant.goHome}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
       <Glow phase={phase} level={level} />
       {words && !quietView && <p className={`words${phase === 'thinking' ? ' yours' : ''}${visual || approval ? '' : ' alone'}${words.length > 160 ? ' long' : ''}`} role="status" key={words}><span><Spoken>{words}</Spoken></span></p>}
@@ -139,8 +178,12 @@ function Display({ account }: { account: string | null }) {
         </div>
       )}
       {tiles.shown && <Menu assistant={assistant} leaving={tiles.leaving} close={() => setMenu(false)} />}
+      {resting && !dark && <button type="button" className="handle" aria-label="Open the control centre" onClick={() => setPanel(true)}><i /></button>}
+      {controls.shown && <ControlCentre assistant={assistant} night={night} setNight={setNight} leaving={controls.leaving} close={() => setPanel(false)} />}
+      {dark && <NightFace wake={() => setLit(true)} />}
+      {!muted && !listening && resting && <p className="muted soft" role="status">Not listening for “Hey Clawd”</p>}
       {muted && <p className="muted" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M4 3l16 18" /></svg>Microphones are off</p>}
-      {loud && <div className="loudness" role="status" aria-label={`Volume ${volume.level}`}><span><i style={{ transform: `scaleY(${volume.level / 100})` }} /></span><b>{volume.level}</b></div>}
+      {loud && !panel && <div className="loudness" role="status" aria-label={`Volume ${volume.level}`}><span><i style={{ transform: `scaleY(${volume.level / 100})` }} /></span><b>{volume.level}</b></div>}
       <Ringing />
     </div>
   );

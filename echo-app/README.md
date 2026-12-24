@@ -59,3 +59,11 @@ gradle :app:assembleRelease
 ## Credits
 
 The sound models `melspectrogram.onnx` and `embedding_model.onnx` are from [openWakeWord](https://github.com/dscripka/openWakeWord) (Apache 2.0). `hey_clawd.bin` was trained for this app, on voices made with [Piper](https://github.com/rhasspy/piper) from the VCTK and LibriTTS recordings (both CC BY 4.0).
+
+## Bluetooth headphones and speakers
+
+The Android this runs on comes set up to play what phones send, not to send sound to headphones. The app can switch that over when you connect something, but it has to be allowed to once:
+
+```
+adb shell pm grant dev.contentarms.clawdshow android.permission.WRITE_SECURE_SETTINGS
+```

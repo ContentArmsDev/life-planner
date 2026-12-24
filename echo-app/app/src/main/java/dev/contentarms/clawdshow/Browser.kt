@@ -74,6 +74,8 @@ class Browser(context: Context) : FrameLayout(context) {
         val size = (BAR * resources.displayMetrics.density).toInt()
         bar.addView(button("‹", "Back") { back() }, LinearLayout.LayoutParams(size, size))
         bar.addView(address, LinearLayout.LayoutParams(0, size, 1f))
+        // It doesn't listen for its name while videos play, so this is how to talk to it.
+        bar.addView(button("Ask", "Talk to Clawd") { Hub.emit("talk", null) }.apply { textSize = 18f }, LinearLayout.LayoutParams(size * 3 / 2, size))
         bar.addView(button("✕", "Close the browser") { close() }, LinearLayout.LayoutParams(size, size))
         addView(bar, LayoutParams(MATCH_PARENT, size, Gravity.TOP))
     }
@@ -133,15 +135,16 @@ class Browser(context: Context) : FrameLayout(context) {
                 video = view
                 videoDone = callback
                 addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                tell()
             }
-            override fun onHideCustomView() { video?.let { removeView(it) }; video = null; videoDone = null }
+            override fun onHideCustomView() { video?.let { removeView(it) }; video = null; videoDone = null; tell() }
         }
         addView(w, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = (BAR * resources.displayMetrics.density).toInt() })
         visibility = VISIBLE
         bar.requestFocus()
     }
 
-    private fun tell() = Hub.emit("browser", JSONObject().put("open", isOpen).put("url", web?.url ?: "").put("title", web?.title ?: ""))
+    private fun tell() = Hub.emit("browser", JSONObject().put("open", isOpen).put("url", web?.url ?: "").put("title", web?.title ?: "").put("video", video != null))
 
     fun browse(url: String, done: (JSONObject) -> Unit) {
         leaveVideo()

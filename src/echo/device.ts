@@ -18,7 +18,10 @@ export interface DeviceEvents {
   ring: { id: string };
   /** A button on top has stopped the ringing. */
   quiet: undefined;
-  browser: { open: boolean; url: string; title: string };
+  /** `video` is whether one fills the screen. Older versions of the app leave it out. */
+  browser: { open: boolean; url: string; title: string; video?: boolean };
+  /** The button to talk, next to the browser's address. */
+  talk: undefined;
   bluetooth: Speaker[];
 }
 
@@ -79,13 +82,16 @@ export const device = {
   /** The app rings these itself, even if this page isn't running. */
   alarms: (list: { id: string; at: number; label: string }[]) => call<null>('alarms', { list }),
   stopRinging: () => call<null>('stopRinging'),
+  /** Sends the `bluetooth` event with what is known already, without looking for more. */
+  bluetoothList: () => call<null>('bluetoothList'),
   bluetoothScan: () => call<null>('bluetoothScan'),
   bluetoothConnect: (address: string) => call<null>('bluetoothConnect', { address }),
+  /** Plays what a phone sends, instead of sending sound to headphones. */
+  bluetoothReceive: () => call<null>('bluetoothReceive'),
   bluetoothForget: (address: string) => call<null>('bluetoothForget', { address }),
   bluetoothSettings: () => call<null>('bluetoothSettings'),
   wifiSettings: () => call<null>('wifiSettings'),
-  /** Starts Spotify's own app, so that this device can be played on. */
-  /** An older version of the app always opens Spotify for a moment. */
+  /** Starts Spotify's own app, so that this device can be played on. An older version of the app always opens Spotify for a moment. */
   wakeSpotify: (how: 'hold' | 'press' | 'open') => call<{ installed: boolean }>('wakeSpotify', { how }),
   browse: (url: string) => call<WebPage>('browse', { url }),
   page: () => call<WebPage>('page'),

@@ -238,6 +238,6 @@ export function View({ visual, assistant, account }: { visual: Visual; assistant
     case 'pictures': return <Pictures key={visual.query} visual={visual} />;
     case 'camera': return <Camera stream={visual.stream} picture={visual.picture} />;
     case 'web': return <Web />;
-    case 'settings': return <SettingsPanel assistant={assistant} account={account} />;
+    case 'settings': return <SettingsPanel assistant={assistant} account={account} first={visual.tab} />;
   }
 }

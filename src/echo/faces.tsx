@@ -27,7 +27,7 @@ export function timeOf(d: Date, hours24: boolean): string {
   const h = hours24 ? String(d.getHours()).padStart(2, '0') : String(d.getHours() % 12 || 12);
   return `${h}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-const longDate = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+export const longDate = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 export const shortTime = (minutes: number, hours24: boolean) => {
   if (hours24) return formatMinutes(minutes);
   const m = ((minutes % DAY) + DAY) % DAY;

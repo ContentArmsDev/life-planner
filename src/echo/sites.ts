@@ -12,6 +12,9 @@ export function toUrl(typed: string): string | null {
 }
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^(?:www|m)\./, ''); } catch { return ''; } };
+const VIDEO = /(?:^|\.)(?:youtube\.com|youtu\.be|youtube-nocookie\.com|netflix\.com|twitch\.tv|vimeo\.com|dailymotion\.com|disneyplus\.com|primevideo\.com|tiktok\.com|itv\.com|channel4\.com|channel5\.com|my5\.tv|nowtv\.com|paramountplus\.com|crunchyroll\.com|plex\.tv|tubitv\.com|pluto\.tv|rumble\.com|kick\.com|ted\.com)$/;
+/** Sites you watch things on. Voices in a video could wake Clawd, so it doesn't listen for its name there. */
+export const isVideoSite = (url: string) => VIDEO.test(hostOf(url)) || /(?:^|\.)bbc\.co\.uk$/.test(hostOf(url)) && /\/(?:iplayer|videos?|av)\b/.test(url);
 const known = new Set(['duckduckgo.com', ...SITES.map(([, url]) => hostOf(url))]);
 
 /** The last few other sites. Kept on this device only. */

@@ -11,7 +11,7 @@ import { addAlarm, addTimer, clockwork, lengthInWords, onceAt, removeTimer, ring
 import { device, emit, on, onEcho } from './device';
 import { clean, quick, withoutSpotifyTrouble, yesOrNo, type Quick } from './quick';
 import { change, settings } from './settings';
-import { visited } from './sites';
+import { isVideoSite, visited } from './sites';
 import { control, refresh, setNames, spotifyNow, SpotifyError } from './spotify';
 import { echoExtras, type Visual } from './tools';
 
@@ -19,8 +19,11 @@ export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 const LINGER = 25_000;
 
+/** `night` switches night mode by hand. */
+export interface Around { night(on: boolean): void }
+
 /** The whole assistant: hears you, works out what to do, talks and decides what is on the screen. */
-export function useAssistant(db: SupabaseClient | null) {
+export function useAssistant(db: SupabaseClient | null, around: Around) {
   const planner = usePlanner();
   const latest = useRef(planner);
   useEffect(() => { latest.current = planner; });
@@ -43,6 +46,8 @@ export function useAssistant(db: SupabaseClient | null) {
   const level = useRef(0);
   const browserOpen = useRef(false);
   const loudness = useRef(50);
+  /** Whether a video site is open. */
+  const watching = useRef(false);
   const answering = useRef<((yes: boolean) => void) | null>(null);
   const recording = useRef<AbortController | null>(null);
   /** Goes up each time you start again, so that older work knows to keep quiet. */
@@ -99,6 +104,8 @@ export function useAssistant(db: SupabaseClient | null) {
       case 'settings': show({ kind: 'settings' }); return null;
       case 'web': show({ kind: 'web' }); return null;
       case 'volume': setLoudness(q.to ?? loudness.current + q.by!); return null;
+      case 'night': around.night(q.on); goHome(); return null;
+      case 'brightness': change({ brightness: Math.max(5, Math.min(100, q.to ?? settings().brightness + q.by!)) }); return null;
       case 'time': return `It’s ${clock.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
       case 'date': return `It’s ${clock.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`;
       case 'timer': addTimer(q.seconds, q.label); show({ kind: 'timers' }); return `${lengthInWords(q.seconds)}, starting now.`;
@@ -221,12 +228,16 @@ export function useAssistant(db: SupabaseClient | null) {
 
   useEffect(() => {
     const stop = [
-      on('wake', () => wake.current()),
+      on('wake', () => {
+        // Its name may only have been said in a video.
+        if (settings().listening && !watching.current) wake.current(); else void device.stopHearing();
+      }),
+      on('talk', () => wake.current()),
       on('level', (l) => { level.current = l; }),
       on('muted', (m) => { setMuted(m); if (m) { turn.current++; setPhase('idle'); } }),
       on('quiet', () => stopRinging()),
       on('volume', (v) => { loudness.current = v.level; setVolume({ level: v.level, shown: v.shown ? Date.now() : 0 }); }),
-      on('browser', (b) => { browserOpen.current = b.open; setBrowser(b.open); if (b.open) visited(b.url); }),
+      on('browser', (b) => { browserOpen.current = b.open; setBrowser(b.open); watching.current = b.open && (b.video === true || isVideoSite(b.url)); if (b.open) visited(b.url); }),
       startClockwork(),
     ];
     if (onEcho) {

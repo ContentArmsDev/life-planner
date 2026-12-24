@@ -42,8 +42,7 @@ time { font-variant-numeric: tabular-nums; }
 /* Behind everything, also what has no position of its own, such as the sign-in form. */
 .room { position: absolute; z-index: -1; inset: 0; animation: lights-up .9s ease-out; }
 @keyframes lights-up { from { opacity: 0; } }
-.display { position: relative; height: 100%; transition: opacity 1.2s; }
-.display.dim { opacity: .35; }
+.display { position: relative; height: 100%; touch-action: pan-y; }
 /* The clock steps back when something comes up, and leans in a little while Clawd listens. */
 .face-button { position: absolute; inset: 0; width: 100%; }
 .clock { position: relative; height: 100%; pointer-events: none; transform-origin: 50% 40%; transition: transform .45s var(--ease), opacity .3s, visibility 0s; }
@@ -283,6 +282,25 @@ button:not(.face-button) { transition: transform .25s var(--ease), background-co
 .type { display: flex; } .type input { flex: 1; }
 input:not([type='range']), select { min-height: 3.4rem; padding: .5rem 1.1rem; border: 0; border-radius: 1.7rem; background: var(--up); box-shadow: inset 0 0 0 .1rem var(--soft); font-size: 1.4rem; min-width: 0; user-select: text; -webkit-user-select: text; } ::placeholder { color: var(--soft); opacity: 1; }
 .muted { position: absolute; z-index: 5; right: 1.5rem; bottom: 1.2rem; display: flex; align-items: center; padding: .4rem 1.1rem .4rem .8rem; border-radius: 1.4rem; background: #c62839; color: #fff; font-size: 1.15rem; font-weight: 600; } .muted svg { width: 1.5rem; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.muted.soft { background: var(--up); color: var(--ink); padding: .4rem 1.1rem; }
+
+/* While you sleep: black, with the clock in red. Nothing else is drawn behind it. */
+.night { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; justify-content: center; width: 100%; padding: 0 0 .6rem 4rem; background: #000; color: #c3170c; text-align: left; font-size: 2rem; line-height: 1.5; animation: lights-up 1.2s; }
+.night time { font-size: 13.5rem; line-height: .95; font-weight: 500; font-stretch: 80%; letter-spacing: -.045em; margin: 0 0 1.2rem -.05em; } .night span { display: block; max-width: 50rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .night b { font-weight: 600; }
+.dark .clock, .dark .glow, .dark .muted { visibility: hidden; }
+
+/* The control centre comes in from the right, over the clock. */
+.handle { position: absolute; z-index: 2; right: 0; top: 50%; width: 2.6rem; height: 9rem; margin-top: -4.5rem; } .handle i { position: absolute; right: .6rem; top: 2.5rem; width: .35rem; height: 4rem; border-radius: 1rem; background: var(--soft); opacity: .55; }
+.controls { position: absolute; z-index: 6; inset: 0; background: #0006; touch-action: none; animation: lights-up .25s; } .controls.leaving { opacity: 0; transition: opacity .25s; pointer-events: none; }
+.controls section { position: absolute; top: 1rem; right: 1rem; bottom: 1rem; display: grid; grid-template: minmax(0, 1fr) / 5.6rem 5.6rem 24rem; gap: 1rem; padding: 1.2rem; border-radius: 2.4rem; background: var(--bg); box-shadow: inset 0 0 0 30rem var(--up), 0 0 3rem #0008; animation: come-in .4s var(--ease); } .controls section.with-song { grid-template-rows: minmax(0, 1fr) 5rem; } .controls.leaving section { transform: translateX(110%); transition: transform .25s ease-in; }
+@keyframes come-in { from { transform: translateX(110%); } }
+.level { position: relative; overflow: hidden; border-radius: 1.6rem; background: var(--up); cursor: pointer; touch-action: none; } .level i { position: absolute; inset: 0; background: linear-gradient(var(--g1), var(--spark)); transition: transform .12s; } .level b, .level .icon { position: absolute; left: 0; right: 0; margin: auto; text-align: center; } .level b { top: .8rem; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; } .level .icon { bottom: 1rem; }
+.level b { padding: .1rem 0; } .level b, .level .icon { width: 3.6rem; border-radius: 1.8rem; background: var(--bg); color: var(--ink); } .level .icon { height: 3.6rem; padding: .7rem; stroke: var(--ink); }
+.switches { display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: .8rem; } .switches button { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: .9rem 1.1rem .8rem; border-radius: 1.6rem; background: var(--up); text-align: left; } .switches [aria-pressed='true'] { background: var(--spark); color: var(--bg); } .switches [aria-pressed='true'] .icon { stroke: currentColor; } .switches [aria-pressed='true'] small { color: inherit; }
+.switches .icon { flex: none; width: 2.4rem; height: 2.4rem; } .switches span { display: block; width: 100%; } .switches b { display: block; font-size: 1.5rem; line-height: 1.2; font-weight: 600; } .switches small { display: block; overflow: hidden; font-size: 1.15rem; color: var(--soft); white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* With a song below them the switches are shorter, so the words go beside the icon. */
+.with-song .switches button { flex-direction: row; align-items: center; justify-content: flex-start; padding: 0 .9rem; } .with-song .switches .icon { width: 2rem; height: 2rem; margin-right: .8rem; } .with-song .switches span { flex: 1; width: auto; min-width: 0; } .with-song .switches b { font-size: 1.3rem; white-space: nowrap; } .with-song .switches .icon { margin-right: .6rem; }
+.playing { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; } .playing img { flex: none; width: 5rem; height: 5rem; margin-right: 1rem; border-radius: .8rem; } .playing p { flex: 1; min-width: 0; } .playing b, .playing small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .playing b { font-size: 1.5rem; font-weight: 600; } .playing small { font-size: 1.2rem; color: var(--soft); } .playing button { flex: none; width: 4.4rem; height: 4.4rem; margin-left: .5rem; border-radius: 50%; background: var(--up); } .playing svg { width: 2rem; fill: currentColor; vertical-align: middle; }
 select option { background: var(--up); color: var(--ink); }
 .loudness { position: absolute; z-index: 7; right: 1.6rem; top: 3rem; width: 4.4rem; padding: .7rem; border-radius: 2.2rem; background: var(--bg); box-shadow: inset 0 0 0 10rem var(--up); text-align: center; animation: slide-in .35s var(--ease); } .loudness span { display: block; height: 17rem; overflow: hidden; border-radius: 1.5rem; background: var(--up); } .loudness i { display: block; height: 100%; background: linear-gradient(var(--g1), var(--spark)); transform-origin: bottom; transition: transform .2s var(--ease); } .loudness b { display: block; padding: .4rem 0 .1rem; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 @keyframes slide-in { from { opacity: 0; transform: translateX(6rem); } }

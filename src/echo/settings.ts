@@ -27,8 +27,14 @@ export interface Settings {
   colour: Colour | 'auto';
   extras: Extra[];
   hours24: boolean;
-  /** Turns the screen down while you're asleep. */
+  /** Night mode while you're asleep. The name is kept from when it only dimmed the screen. */
   dimAtNight: boolean;
+  /** Night mode switched by hand, and when that stops counting. */
+  nightNow: { on: boolean; until: number } | null;
+  /** From 5 to 100. */
+  brightness: number;
+  /** Whether "Hey Clawd" wakes it at all. */
+  listening: boolean;
   /** 1 hardly ever wakes by mistake, 5 hears you from further away. */
   sensitivity: number;
   /** The Client ID of your own Spotify app. It isn't a secret. */
@@ -37,7 +43,7 @@ export interface Settings {
 
 const KEY = 'life-planner-echo';
 const usual: Settings = {
-  face: 'day', colour: 'ink', extras: ['date', 'weather', 'next', 'alarm'], hours24: true, dimAtNight: true, sensitivity: 3, spotifyId: '',
+  face: 'day', colour: 'ink', extras: ['date', 'weather', 'next', 'alarm'], hours24: true, dimAtNight: true, nightNow: null, brightness: 80, listening: true, sensitivity: 3, spotifyId: '',
 };
 const read = (): Settings => {
   try { return { ...usual, ...JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}') }; } catch { return usual; }

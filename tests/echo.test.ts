@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clean, digits, quick, seconds, withoutSpotifyTrouble, yesOrNo } from '../src/echo/quick';
+import { alike, fit, isLiked, ownList, type Found, type Kind } from '../src/echo/find';
 import { isStyle, pickPlayer } from '../src/echo/players';
-import { toUrl } from '../src/echo/sites';
+import { isVideoSite, toUrl } from '../src/echo/sites';
+import { isNight, switchNight } from '../src/echo/nightTime';
 import { timeInWords } from '../src/echo/words';
 import { LETTERS, litLetters } from '../src/echo/shapes';
 import { countdown, lengthInWords, nextAlarm, nextRings, onceAt } from '../src/echo/clockwork';
@@ -26,6 +28,65 @@ it('tells a style of music from a song', () => {
   for (const q of ['Dreams Fleetwood Mac', 'Sleigh Ride', 'Rock DJ', 'Last Christmas', 'The Music of the Night']) expect(isStyle(q), q).toBe(false);
 });
 
+describe('Spotify search', () => {
+  const song = (name: string, by: string, album = '') => ({ uri: `${name}|${by}`, name, artists: [{ name: by }], album: { name: album } });
+  const best = (query: string, artist: string | undefined, list: [Kind, Found][]) => list.map(([k, f], i) => ({ f, s: fit(f, k, { query, artist }, i) })).sort((a, b) => b.s - a.s)[0]!.f.uri;
+
+  it('passes over karaoke, covers and other songs', () => {
+    expect(best('Dreams', 'Fleetwood Mac', [['track', song('Dreams (Karaoke Version) [Originally Performed by Fleetwood Mac]', 'Sing King')], ['track', song('Dreams', 'The Cranberries')], ['track', song('Dreams - 2004 Remaster', 'Fleetwood Mac', 'Rumours')]])).toBe('Dreams - 2004 Remaster|Fleetwood Mac');
+    expect(best('Dreams by Fleetwood Mac', undefined, [['track', song('Dreams', 'The Cranberries')], ['track', song('Dreams - 2004 Remaster', 'Fleetwood Mac')]])).toBe('Dreams - 2004 Remaster|Fleetwood Mac');
+    expect(best('Hello', 'Adele', [['track', song('Hello (Live)', 'Adele')], ['track', song('Hello', 'Adele')]])).toBe('Hello|Adele');
+  });
+  it('plays a remix or a live version when asked', () => {
+    expect(best('Hello live', 'Adele', [['track', song('Hello', 'Adele')], ['track', song('Hello (Live)', 'Adele')]])).toBe('Hello (Live)|Adele');
+  });
+  it('takes a band’s name to mean the band', () => {
+    expect(best('Queen', undefined, [['track', song('Queen', 'Perfume Genius')], ['artist', { uri: 'band', name: 'Queen' }], ['album', song('Queen', 'Queen')]])).toBe('band');
+    expect(best('Mr Blue Sky', undefined, [['artist', { uri: 'band', name: 'Mr. Blue' }], ['track', song('Mr. Blue Sky', 'Electric Light Orchestra')]])).toBe('Mr. Blue Sky|Electric Light Orchestra');
+  });
+  it('finds your own playlists', () => {
+    const lists = ['Gym 💪', 'Car Bangers', 'Chill evenings', 'Christmas 2025', 'My Dreams'].map((name) => ({ name, uri: name }));
+    for (const [said, name] of [['my gym playlist', 'Gym 💪'], ['car bangers', 'Car Bangers'], ['Chill evening', 'Chill evenings'], ['Christmas playlist', 'Christmas 2025'], ['kar banger', 'Car Bangers']]) expect(ownList(said!, lists)?.name, said).toBe(name);
+    expect(ownList('Bohemian Rhapsody', lists)).toBeNull();
+    // A song isn't taken for a playlist with a similar name.
+    expect(ownList('Chill', lists, 0.95)).toBeNull();
+    expect(ownList('running', [], 0.5)).toBeNull();
+  });
+  it('knows your liked songs', () => {
+    for (const q of ['liked songs', 'my liked songs', 'my favourite songs', 'my likes', 'my saved music']) expect(isLiked(q), q).toBe(true);
+    for (const q of ['songs', 'my playlist', 'Love Songs']) expect(isLiked(q), q).toBe(false);
+  });
+  it('allows for words that were misheard', () => {
+    expect(alike('Beyoncé', 'beyonce')).toBe(1);
+    expect(alike('Fleetwood Mack', 'Fleetwood Mac')).toBeGreaterThan(0.9);
+    expect(alike('Oasis', 'Blur')).toBeLessThan(0.2);
+  });
+});
+
+describe('night mode', () => {
+  const awake = { start: 420, end: 1380 };
+  const auto = { dimAtNight: true, nightNow: null };
+  it('follows when you sleep', () => {
+    expect([1379, 1380, 1500, 419, 420].map((m) => isNight(auto, m, awake, 0))).toEqual([false, true, true, true, false]);
+    expect(isNight({ dimAtNight: false, nightNow: null }, 1400, awake, 0)).toBe(false);
+  });
+  it('stays how you switch it until you next get up', () => {
+    const H = 3_600_000;
+    expect(switchNight(true, 1260, awake, 0)).toEqual({ on: true, until: 10 * H });
+    // Half past midnight, which may still count as yesterday.
+    expect(switchNight(false, 30, awake, 0)!.until).toBe(6.5 * H);
+    expect(switchNight(false, 1470, awake, 0)!.until).toBe(6.5 * H);
+    const off = { dimAtNight: true, nightNow: { on: false, until: 100 } };
+    expect(isNight(off, 60, awake, 99)).toBe(false);
+    expect(isNight(off, 60, awake, 100)).toBe(true);
+  });
+});
+
+it('knows sites for watching videos', () => {
+  for (const u of ['https://m.youtube.com/watch?v=1', 'https://www.netflix.com/gb/', 'https://www.bbc.co.uk/iplayer/live/bbcone']) expect(isVideoSite(u), u).toBe(true);
+  for (const u of ['https://www.bbc.co.uk/news', 'https://notyoutube.com/', 'https://en.m.wikipedia.org/wiki/YouTube', '']) expect(isVideoSite(u), u).toBe(false);
+});
+
 it('forgets requests that Spotify couldn’t do', () => {
   const m = (role: string, text: string) => ({ role, text });
   const kept = [m('user', 'What’s on today?'), m('assistant', 'Two things.')];
@@ -48,6 +109,10 @@ describe('quick commands', () => {
     ['Wake me up at 7:30', { do: 'alarm', time: '07:30' }],
     ['Set an alarm for 6.45 p.m.', { do: 'alarm', time: '18:45' }],
     ['Set an alarm for 12 am', { do: 'alarm', time: '00:00' }],
+    ['Turn on night mode', { do: 'night', on: true }],
+    ['Night mode off', { do: 'night', on: false }],
+    ['Set the brightness to 30%', { do: 'brightness', to: 30 }],
+    ['Turn the brightness down', { do: 'brightness', by: -20 }],
     ['Volume 5', { do: 'volume', to: 50 }],
     ['Set the volume to 35 percent', { do: 'volume', to: 35 }],
     ['Turn it down a bit', { do: 'volume', by: -10 }],

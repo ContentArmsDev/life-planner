@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -15,10 +15,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets it come back to the front when it hears you, or when an alarm rings while Spotify is showing. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Given once with adb. Lets it ask the Echo's own Android to send sound to headphones, which that comes set up not to do. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
         <package android:name="com.spotify.music" />
+        <package android:name="me.jxl.echo.service" />
         <!-- For the list of other apps in settings. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

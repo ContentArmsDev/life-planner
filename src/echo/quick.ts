@@ -4,6 +4,8 @@ export type Quick =
   | { do: 'volume'; to?: number; by?: number }
   | { do: 'timer'; seconds: number; label: string }
   | { do: 'alarm'; time: string }
+  | { do: 'night'; on: boolean }
+  | { do: 'brightness'; to?: number; by?: number }
   | { do: 'play'; action: 'pause' | 'resume' | 'next' | 'previous' }
   | { do: 'browser'; action: 'back' | 'up' | 'down' | 'close' | 'play' | 'pause' | 'fullscreen' };
 
@@ -75,6 +77,13 @@ export function quick(said: string, now: { ringing: boolean; browser: boolean })
   if (is(/(?:turn |put )?(?:the |your )?(?:volume|sound|music|it) up(?: a bit| a little)?|turn up (?:the |your )?(?:volume|sound|music)|(?:a bit |a little )?louder|speak up/)) return { do: 'volume', by: 10 };
   if (is(/(?:turn |put )?(?:the |your )?(?:volume|sound|music|it) down(?: a bit| a little)?|turn down (?:the |your )?(?:volume|sound|music)|(?:a bit |a little )?quieter/)) return { do: 'volume', by: -10 };
   if (is(/mute|(?:mute|turn off) the (?:sound|volume)/)) return { do: 'volume', to: 0 };
+
+  if (is(/(?:turn on |switch on |start |go (?:in)?to )?night ?(?:mode|time)(?: on)?|turn night ?mode on/)) return { do: 'night', on: true };
+  if (is(/(?:turn off |switch off |stop |leave |exit )night ?mode|(?:turn )?night ?mode off/)) return { do: 'night', on: false };
+  const light = t.match(/^(?:set |turn |change |put )?(?:the |your )?(?:screen )?brightness (?:up |down )?(?:to |at )?(\d{1,3}) ?(?:%|percent)?$/);
+  if (light && Number(light[1]) <= 100) return { do: 'brightness', to: Number(light[1]) };
+  if (is(/(?:turn |put )?(?:the |your )?(?:screen |brightness )up|brighter|(?:make )?(?:the |your )?screen brighter/)) return { do: 'brightness', by: 20 };
+  if (is(/(?:turn |put )?(?:the |your )?(?:screen |brightness )down|dimmer|(?:make |dim )(?:the |your )?screen(?: dimmer)?/)) return { do: 'brightness', by: -20 };
 
   if (is(/(?:pause|stop)(?: the| this)?(?: music| song| spotify)|pause/)) return { do: 'play', action: 'pause' };
   if (is(/(?:resume|continue|unpause)(?: the)?(?: music| song| spotify)?|play|carry on playing/)) return { do: 'play', action: 'resume' };

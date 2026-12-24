@@ -11,8 +11,8 @@ android {
         minSdk = 28
         // Android 11, which is what runs on the Echo Show.
         targetSdk = 30
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         buildConfigField("String", "PAGE", "\"https://contentarmsdev.github.io/life-planner/echo.html\"")
         // The Echo Show's Android is 32-bit.
         ndk { abiFilters += "armeabi-v7a" }

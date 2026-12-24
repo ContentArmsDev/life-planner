@@ -133,7 +133,9 @@ class EarService : Service() {
                 val score = wake.score(step)
                 if (rest > 0) rest--
                 // Mistakes come from long talk, such as the television. In a quiet room it can listen out for fainter voices.
-                val woke = rest == 0 && score > Hub.threshold - if (room.quiet && !audio.isMusicActive) 0.15f else 0f
+                // Songs played here come close by themselves, so then it has to be surer.
+                val enough = if (audio.isMusicActive) maxOf(Hub.threshold, 0.7f) else Hub.threshold - if (room.quiet) 0.15f else 0f
+                val woke = rest == 0 && score > enough
                 if (woke) {
                     Log.i(TAG, "Hey Clawd, $score, voice $loud, room ${room.floor}")
                     rest = 25
